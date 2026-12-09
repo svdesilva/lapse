@@ -57,6 +57,14 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
         if (!project) return notFound();
         return html(dashboard(project, url.origin));
       }
+      const forget = path.match(/^\/v1\/projects\/([a-z0-9_-]+)\/users\/([^/]+)$/);
+      if (forget && req.method === "DELETE") {
+        const project = byId.get(forget[1]!);
+        if (!project) return notFound();
+        const userId = decodeURIComponent(forget[2]!);
+        const removed = store.forget(project.id, userId);
+        return json({ project: project.id, userId, removed: removed.days + removed.users > 0, rows: removed });
+      }
       const api = path.match(/^\/v1\/projects\/([a-z0-9_-]+)\/summary$/);
       if (api && req.method === "GET") {
         const project = byId.get(api[1]!);

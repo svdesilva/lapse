@@ -123,7 +123,7 @@ Alerts are not repeated for 7 days unless a warning becomes critical. Every thre
 
 ## What lapse stores
 
-For each user: an id you choose, the days they were active, and optionally an account and a plan. Nothing else. No page views, no properties, no IP addresses, no cookies set by lapse. Use an opaque id if you would rather not store emails. Deleting a user is one SQL statement.
+For each user: an id you choose, the days they were active, and optionally an account and a plan. Nothing else. No page views, no properties, no IP addresses, no cookies set by lapse. Use an opaque id if you would rather not store emails. To honour a deletion request, run `lapse forget <user_id>` or call `DELETE /v1/projects/<project>/users/<user_id>` with the admin token; every row for that user is removed.
 
 ## Not in scope
 

@@ -106,6 +106,20 @@ export class Store {
     return a;
   }
 
+  /** Remove every row for one user: active days, traits. Returns how many rows went. */
+  forget(project: string, userId: string): { days: number; users: number } {
+    this.db.exec("BEGIN");
+    try {
+      const days = this.db.prepare("DELETE FROM user_days WHERE project = ? AND user_id = ?").run(project, userId);
+      const users = this.db.prepare("DELETE FROM users WHERE project = ? AND user_id = ?").run(project, userId);
+      this.db.exec("COMMIT");
+      return { days: Number(days.changes), users: Number(users.changes) };
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
   projects(): string[] {
     const rows = this.db.prepare("SELECT DISTINCT project FROM users ORDER BY project").all() as { project: string }[];
     return rows.map((r) => r.project);
