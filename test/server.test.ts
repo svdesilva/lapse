@@ -7,16 +7,17 @@ import { DAY_MS, dayOf } from "../src/time.js";
 
 const NOW = 20_001 * DAY_MS + 3_600_000;
 
-function app(adminToken?: string) {
+function app(adminToken?: string, extra: Record<string, unknown> = {}, clock: () => number = () => NOW) {
   const store = new Store();
   const config = parseConfig({
+    ...extra,
     projects: [
       { id: "web", name: "Web app", writeKey: "wk_web_123456" },
       { id: "ios", name: "iOS", writeKey: "wk_ios_123456" },
     ],
     adminToken,
   });
-  return { store, handle: createApp(store, config, { now: () => NOW }) };
+  return { store, handle: createApp(store, config, { now: clock }) };
 }
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
@@ -123,5 +124,25 @@ describe("reading data", () => {
     expect(js.headers.get("content-type")).toContain("javascript");
     expect(await js.text()).toContain("sendBeacon");
     expect(await (await handle(new Request("http://lapse.test/healthz"))).text()).toBe("ok");
+  });
+});
+
+describe("ingest rate limit", () => {
+  it("allows a burst up to the limit per key, then answers 429 until the bucket refills", async () => {
+    let t = NOW;
+    const { handle } = app(undefined, { ingestPerMinute: 3 }, () => t);
+    const send = (key: string) => handle(post({ key, userId: "u" }));
+    for (let i = 0; i < 3; i++) expect((await send("wk_web_123456")).status).toBe(202);
+    const limited = await send("wk_web_123456");
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("20");
+    expect((await send("wk_ios_123456")).status).toBe(202);
+    t += 20_000;
+    expect((await send("wk_web_123456")).status).toBe(202);
+  });
+
+  it("can be turned off", async () => {
+    const { handle } = app(undefined, { ingestPerMinute: 0 });
+    for (let i = 0; i < 5; i++) expect((await handle(post({ key: "wk_web_123456", userId: "u" }))).status).toBe(202);
   });
 });

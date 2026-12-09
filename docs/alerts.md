@@ -9,6 +9,7 @@ Configure channels in `lapse.config.json`. Values that start with `$` come from 
   "adminToken": "$LAPSE_ADMIN_TOKEN",
   "schedule": { "hourUtc": 14, "digestWeekday": 1, "cooldownDays": 7 },
   "thresholds": { "stickinessDropPts": 3 },
+  "ingestPerMinute": 600,
   "channels": {
     "slack":   { "webhookUrl": "$SLACK_WEBHOOK_URL" },
     "email":   { "apiKey": "$RESEND_API_KEY", "from": "lapse <alerts@example.com>", "to": ["you@example.com"] },

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

@@ -24,6 +24,8 @@ export interface Config {
   adminToken?: string | undefined;
   port: number;
   host: string;
+  /** Ingest requests allowed per write key per minute, as a token bucket. 0 turns it off. */
+  ingestPerMinute: number;
   schedule: {
     /** UTC hour of the daily check. */
     hourUtc: number;
@@ -92,6 +94,7 @@ export function parseConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env):
     port: env.LAPSE_PORT ? Number(env.LAPSE_PORT) : typeof c.port === "number" ? c.port : DEFAULTS.port,
     host: env.LAPSE_HOST || (typeof c.host === "string" ? c.host : DEFAULTS.host),
     schedule,
+    ingestPerMinute: typeof c.ingestPerMinute === "number" && c.ingestPerMinute >= 0 ? c.ingestPerMinute : 600,
     thresholds: (c.thresholds as Partial<Thresholds> | undefined) ?? {},
     channels: (c.channels as Config["channels"] | undefined) ?? {},
   };
