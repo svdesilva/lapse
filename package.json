@@ -1,0 +1,52 @@
+{
+  "name": "@svdesilva/lapse",
+  "version": "0.1.0",
+  "description": "Stickiness alerts for the apps you launch. Know when people stop coming back, by Slack, email or text.",
+  "license": "MIT",
+  "author": "Sandesh de Silva",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/svdesilva/lapse.git"
+  },
+  "keywords": [
+    "retention",
+    "stickiness",
+    "dau-mau",
+    "cohorts",
+    "churn",
+    "analytics",
+    "alerts",
+    "self-hosted"
+  ],
+  "type": "module",
+  "bin": {
+    "lapse": "dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js"
+  },
+  "files": [
+    "dist",
+    "public"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "tsx src/bin.ts serve",
+    "demo": "tsx src/bin.ts demo",
+    "bench": "tsx scripts/bench.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

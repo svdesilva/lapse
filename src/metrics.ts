@@ -1,0 +1,199 @@
+/**
+ * Stickiness metrics. Every function is pure: it reads an {@link Activity} and a day.
+ *
+ * Definitions (see docs/metrics.md for the reasoning):
+ * - DAU: users active on a day.
+ * - WAU: users active in the 7 days ending on a day.
+ * - MAU: users active in the 28 days ending on a day. 28 rather than 30 so every
+ *   window holds exactly four of each weekday.
+ * - Stickiness: average DAU over the last 7 days divided by MAU. "On a typical day,
+ *   what share of this month's users came back?"
+ */
+
+import type { Activity } from "./activity.js";
+
+export interface StickinessPoint {
+  day: number;
+  /** Average daily actives over the 7 days ending on `day`. */
+  avgDau: number;
+  wau: number;
+  mau: number;
+  /** avgDau / mau, between 0 and 1. */
+  stickiness: number;
+}
+
+/** Stickiness and its parts for the windows ending on `day`. */
+export function stickinessAt(a: Activity, day: number): StickinessPoint {
+  let dauSum = 0;
+  for (let d = day - 6; d <= day; d++) dauSum += a.activeOn(d).size;
+  const avgDau = dauSum / 7;
+  const wau = a.activeBetween(day - 6, day).size;
+  const mau = a.activeBetween(day - 27, day).size;
+  return { day, avgDau, wau, mau, stickiness: mau === 0 ? 0 : avgDau / mau };
+}
+
+/** One point per week, oldest first, the last one ending on `endDay`. */
+export function weeklyStickiness(a: Activity, endDay: number, weeks: number): StickinessPoint[] {
+  const out: StickinessPoint[] = [];
+  for (let k = weeks - 1; k >= 0; k--) out.push(stickinessAt(a, endDay - 7 * k));
+  return out;
+}
+
+/** One point per day, oldest first, the last one on `endDay`. */
+export function dailyStickiness(a: Activity, endDay: number, days: number): StickinessPoint[] {
+  const out: StickinessPoint[] = [];
+  for (let d = endDay - days + 1; d <= endDay; d++) out.push(stickinessAt(a, d));
+  return out;
+}
+
+export interface Cohort {
+  /** First day of the cohort's signup week. */
+  start: number;
+  size: number;
+  /**
+   * `retention[k - 1]` is the share of the cohort active in their week k, counted from
+   * each user's own first day. `null` while that week has not finished for everyone.
+   */
+  retention: (number | null)[];
+}
+
+/**
+ * Weekly signup cohorts, oldest first. The newest cohort is the 7 days ending on
+ * `endDay`. Retention is anchored on each user's first day, so a Sunday signup and a
+ * Monday signup are measured over the same length of time.
+ */
+export function cohorts(a: Activity, endDay: number, weeks = 8, horizon = 6): Cohort[] {
+  const out: Cohort[] = [];
+  for (let i = 0; i < weeks; i++) {
+    const start = endDay - 7 * weeks + 1 + 7 * i;
+    const end = start + 6;
+    const members: [string, number][] = [];
+    for (const [userId, info] of a.users) {
+      if (info.firstDay >= start && info.firstDay <= end) members.push([userId, info.firstDay]);
+    }
+    const retention: (number | null)[] = [];
+    for (let k = 1; k <= horizon; k++) {
+      if (end + 7 * k + 6 > endDay || members.length === 0) {
+        retention.push(null);
+        continue;
+      }
+      let kept = 0;
+      for (const [userId, first] of members) {
+        if (a.daysActive(userId, first + 7 * k, first + 7 * k + 6) > 0) kept++;
+      }
+      retention.push(kept / members.length);
+    }
+    out.push({ start, size: members.length, retention });
+  }
+  return out;
+}
+
+export interface Habit {
+  userId: string;
+  /** Average active days per week over the four weeks before the last one. */
+  habit: number;
+  /** Active days in the last 7 days. */
+  recent: number;
+  lastSeen: number | undefined;
+  accountId: string | undefined;
+  plan: string | undefined;
+}
+
+/**
+ * Each established user's usual rhythm against their last week. A user is established
+ * once they have been around for the whole four-week baseline.
+ */
+export function habits(a: Activity, endDay: number): Habit[] {
+  const baseFrom = endDay - 34;
+  const baseTo = endDay - 7;
+  const out: Habit[] = [];
+  for (const [userId, info] of a.users) {
+    if (info.firstDay > baseFrom) continue;
+    const habit = a.daysActive(userId, baseFrom, baseTo) / 4;
+    if (habit === 0) continue;
+    out.push({
+      userId,
+      habit,
+      recent: a.daysActive(userId, endDay - 6, endDay),
+      lastSeen: a.lastSeen(userId, endDay),
+      accountId: info.accountId,
+      plan: info.plan,
+    });
+  }
+  return out;
+}
+
+export interface Drift {
+  /** Came at least `quietHabit` days a week, and not at all in the last 7 days. */
+  goneQuiet: Habit[];
+  /** Came at least `slipHabit` days a week, and at most half as often in the last 7 days. */
+  slipping: Habit[];
+}
+
+export interface DriftOptions {
+  quietHabit?: number;
+  slipHabit?: number;
+}
+
+/** Regular users whose last week broke their pattern, most regular first. */
+export function drift(a: Activity, endDay: number, opts: DriftOptions = {}): Drift {
+  const quietHabit = opts.quietHabit ?? 2;
+  const slipHabit = opts.slipHabit ?? 3;
+  const goneQuiet: Habit[] = [];
+  const slipping: Habit[] = [];
+  for (const h of habits(a, endDay)) {
+    if (h.habit >= quietHabit && h.recent === 0) goneQuiet.push(h);
+    else if (h.habit >= slipHabit && h.recent > 0 && h.recent <= h.habit / 2) slipping.push(h);
+  }
+  const byHabit = (x: Habit, y: Habit) => y.habit - x.habit || x.userId.localeCompare(y.userId);
+  return { goneQuiet: goneQuiet.sort(byHabit), slipping: slipping.sort(byHabit) };
+}
+
+export interface AccountHealth {
+  accountId: string;
+  /** Users active in the last 7 days. */
+  current: number;
+  /** Average weekly active users over the four weeks before. */
+  baseline: number;
+  /** current / baseline - 1, so -0.4 is a 40% drop. */
+  change: number;
+  seats: number;
+}
+
+/** Weekly active users per account against that account's previous four weeks. */
+export function accountHealth(a: Activity, endDay: number): AccountHealth[] {
+  const weeks = [0, 1, 2, 3, 4].map((k) => a.activeBetween(endDay - 6 - 7 * k, endDay - 7 * k));
+  const members = new Map<string, string[]>();
+  for (const [userId, info] of a.users) {
+    if (!info.accountId) continue;
+    const list = members.get(info.accountId);
+    if (list) list.push(userId);
+    else members.set(info.accountId, [userId]);
+  }
+  const out: AccountHealth[] = [];
+  for (const [accountId, users] of members) {
+    const counts = weeks.map((set) => users.filter((u) => set.has(u)).length);
+    const current = counts[0] ?? 0;
+    const baseline = (counts.slice(1).reduce((s, n) => s + n, 0)) / 4;
+    if (baseline === 0) continue;
+    out.push({ accountId, current, baseline, change: current / baseline - 1, seats: users.length });
+  }
+  return out.sort((x, y) => x.change - y.change || y.baseline - x.baseline);
+}
+
+/** Users seen for the first time in `[from, to]`. */
+export function newUsers(a: Activity, from: number, to: number): number {
+  let n = 0;
+  for (const info of a.users.values()) if (info.firstDay >= from && info.firstDay <= to) n++;
+  return n;
+}
+
+export function mean(xs: readonly number[]): number {
+  return xs.length === 0 ? 0 : xs.reduce((s, x) => s + x, 0) / xs.length;
+}
+
+export function stdev(xs: readonly number[]): number {
+  if (xs.length < 2) return 0;
+  const m = mean(xs);
+  return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1));
+}
