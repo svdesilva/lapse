@@ -1,0 +1,50 @@
+# How lapse measures
+
+Everything lapse reports comes from one fact per user per day: were they active? This page defines each number and explains the choices behind it.
+
+## Activity
+
+A user is **active** on a UTC day if lapse received at least one event for them that day. The browser snippet sends one event per signed-in user per day; the API accepts as many as you like and keeps one row. lapse does not know what users did, only that they showed up.
+
+All checks cover the week ending **yesterday**, the last complete day.
+
+## Stickiness
+
+```
+stickiness = (average daily actives over the last 7 days) / (users active in the last 28 days)
+```
+
+Read it as: *on a typical day last week, what share of this month's users came back?*
+
+- **28 days, not 30 or a calendar month.** Every 28-day window holds four of each weekday, so weekend dips do not move the ratio when a month has five Saturdays.
+- **Average DAU over 7 days, not yesterday's DAU.** A single day is noisy and depends on the weekday.
+- A product people use daily sits near 50%+. Weekly-habit tools often sit between 15% and 30%. The level matters less than the change; lapse alerts on change.
+
+## Regular users and drift
+
+Each user who has been around for at least five weeks has a **habit**: the average number of active days per week over the four weeks before the last one. Their **recent** count is active days in the last 7.
+
+- **Gone quiet:** habit ≥ 2 days a week, recent = 0.
+- **Slipping:** habit ≥ 3 days a week, recent ≤ half the habit, but not zero.
+
+Some users go quiet every week (holidays, churn that would have happened anyway), so lapse compares this week's count with the average of the previous four weeks.
+
+## Accounts
+
+If you pass `accountId`, lapse counts each account's weekly active users and compares the latest week with the average of the previous four. Small accounts wobble, so a fall only counts when it is larger than `accountZ` × √baseline users, the Poisson noise you would expect at that size.
+
+## New-user retention
+
+Users are grouped by the week they first appeared. **Week-k retention** is the share of the cohort active in days `[first + 7k, first + 7k + 6]`, counted from each user's own first day so Sunday and Monday signups are measured the same way. A week is only reported once it has finished for every member.
+
+The alert compares week-1 retention of the latest complete cohort with the previous four, using a two-proportion z-test against the pooled earlier cohorts.
+
+## Why these statistics
+
+Each rule asks two questions: is the change **big enough to matter** (a floor in points or users) and is it **unusual for this product** (a standard-deviation or significance test against its own history)? Both must be true. The first stops alerts on statistically real but trivial shifts in large products; the second stops alerts on noise in small ones.
+
+Known limitations:
+
+- Weekly stickiness values overlap (each uses 28 days), so they are autocorrelated and the standard deviation is optimistic. The points floor guards against this.
+- Counts of quiet users are overdispersed relative to Poisson, which is why the default `quietZ` is 3.5 rather than 2.
+- Seasonality longer than a week (end of quarter, holidays) will trigger alerts. Raise thresholds or set `cooldownDays` around known breaks.

@@ -1,0 +1,242 @@
+/**
+ * Alert rules. Each rule compares this week with the same measure over the weeks
+ * before, and fires only when the change is both large and unusual for this product.
+ */
+
+import type { Activity } from "./activity.js";
+import { accountHealth, cohorts, drift, mean, stdev, stickinessAt, weeklyStickiness } from "./metrics.js";
+import { shortDay } from "./time.js";
+
+export type Rule = "stickiness_drop" | "users_gone_quiet" | "account_drop" | "new_user_retention_drop";
+export type Severity = "warn" | "critical";
+
+export interface Finding {
+  rule: Rule;
+  /** Identifies what the finding is about, so the same alert is not sent twice. */
+  key: string;
+  severity: Severity;
+  /** One line, readable on a lock screen. */
+  title: string;
+  /** One to three sentences with the numbers behind the title. */
+  detail: string;
+  /** Up to ten users or accounts to look at first. */
+  people?: { id: string; note: string }[];
+}
+
+export interface Thresholds {
+  /** Skip stickiness alerts below this many monthly actives; the ratio is too noisy. */
+  minMau: number;
+  /** Stickiness must fall by at least this many percentage points... */
+  stickinessDropPts: number;
+  /** ...and sit at least this many standard deviations below the baseline. */
+  stickinessZ: number;
+  /** Weeks of history the stickiness baseline uses. */
+  baselineWeeks: number;
+  /** Fewest regular users going quiet in one week worth an alert. */
+  quietMinUsers: number;
+  /** How many times the usual weekly count of quiet users counts as unusual... */
+  quietRatio: number;
+  /** ...and how many Poisson standard deviations above the usual count it must be. */
+  quietZ: number;
+  /** Share drop in an account's weekly actives that counts as a drop (0.4 = 40%). */
+  accountDrop: number;
+  /** Ignore accounts that usually have fewer weekly actives than this. */
+  accountMinBaseline: number;
+  /** The fall in weekly actives must exceed this many Poisson standard deviations. */
+  accountZ: number;
+  /** Week-1 retention must fall this many points below the previous cohorts. */
+  retentionDropPts: number;
+  /** ...and be significant in a two-proportion test at this z (one-sided). */
+  retentionZ: number;
+  /** Ignore signup cohorts smaller than this. */
+  cohortMinSize: number;
+}
+
+export const DEFAULT_THRESHOLDS: Thresholds = {
+  minMau: 30,
+  stickinessDropPts: 3,
+  stickinessZ: 2,
+  baselineWeeks: 8,
+  quietMinUsers: 5,
+  quietRatio: 1.5,
+  quietZ: 3.5,
+  accountDrop: 0.4,
+  accountMinBaseline: 5,
+  accountZ: 2,
+  retentionDropPts: 8,
+  retentionZ: 2.5,
+  cohortMinSize: 20,
+};
+
+/** Run every rule for the week ending on `endDay`. Most severe first. */
+export function detect(a: Activity, endDay: number, overrides: Partial<Thresholds> = {}): Finding[] {
+  const t = { ...DEFAULT_THRESHOLDS, ...overrides };
+  const findings = [
+    ...stickinessDrop(a, endDay, t),
+    ...usersGoneQuiet(a, endDay, t),
+    ...newUserRetentionDrop(a, endDay, t),
+    ...accountDrops(a, endDay, t),
+  ];
+  const order: Rule[] = ["stickiness_drop", "users_gone_quiet", "new_user_retention_drop", "account_drop"];
+  const rank = (f: Finding) => (f.severity === "critical" ? 0 : 10) + order.indexOf(f.rule);
+  return findings.sort((x, y) => rank(x) - rank(y));
+}
+
+export function stickinessDrop(a: Activity, endDay: number, t: Thresholds): Finding[] {
+  const now = stickinessAt(a, endDay);
+  if (now.mau < t.minMau) return [];
+  const base = weeklyStickiness(a, endDay - 7, t.baselineWeeks).filter((p) => p.mau >= t.minMau);
+  if (base.length < 4) return [];
+  const values = base.map((p) => p.stickiness);
+  const m = mean(values);
+  const s = stdev(values);
+  const dropPts = (m - now.stickiness) * 100;
+  const z = s > 0 ? (now.stickiness - m) / s : dropPts > 0 ? -Infinity : 0;
+  if (dropPts < t.stickinessDropPts || z > -t.stickinessZ) return [];
+
+  const severity: Severity =
+    (dropPts >= 2 * t.stickinessDropPts && z <= -3) || z <= -4 ? "critical" : "warn";
+  const sigma =
+    Number.isFinite(z) && z > -5
+      ? `, ${Math.abs(z).toFixed(1)} standard deviations below normal`
+      : ", far outside its usual range";
+  let detail =
+    `On a typical day last week ${pct(now.stickiness)} of this month's ${fmt(now.mau)} users came back, ` +
+    `against ${pct(m)} on average over the previous ${base.length} weeks${sigma}.`;
+  const worst = worstPlan(a, endDay, t);
+  if (worst) detail += ` The biggest fall is on ${worst.plan}: ${pct(worst.before)} to ${pct(worst.after)}.`;
+
+  return [
+    {
+      rule: "stickiness_drop",
+      key: "all",
+      severity,
+      title: `Stickiness fell to ${pct(now.stickiness)} (−${dropPts.toFixed(1)} pts)`,
+      detail,
+    },
+  ];
+}
+
+function worstPlan(a: Activity, endDay: number, t: Thresholds) {
+  const plans = new Set<string>();
+  for (const info of a.users.values()) if (info.plan) plans.add(info.plan);
+  if (plans.size < 2) return undefined;
+  let worst: { plan: string; before: number; after: number; drop: number } | undefined;
+  for (const plan of plans) {
+    const sub = a.subset((_, info) => info.plan === plan);
+    const now = stickinessAt(sub, endDay);
+    if (now.mau < t.minMau / 2) continue;
+    const before = mean(weeklyStickiness(sub, endDay - 7, t.baselineWeeks).map((p) => p.stickiness));
+    const drop = before - now.stickiness;
+    if (!worst || drop > worst.drop) worst = { plan, before, after: now.stickiness, drop };
+  }
+  return worst && worst.drop > 0 ? worst : undefined;
+}
+
+export function usersGoneQuiet(a: Activity, endDay: number, t: Thresholds): Finding[] {
+  const quiet = drift(a, endDay).goneQuiet;
+  const usual = mean([1, 2, 3, 4].map((k) => drift(a, endDay - 7 * k).goneQuiet.length));
+  const n = quiet.length;
+  const z = (n - usual) / Math.sqrt(Math.max(usual, 1));
+  if (n < t.quietMinUsers || n < usual * t.quietRatio || z < t.quietZ) return [];
+
+  const severity: Severity = n >= 3 * Math.max(usual, 1) && n >= 2 * t.quietMinUsers ? "critical" : "warn";
+  const avgHabit = mean(quiet.map((h) => h.habit));
+  let detail =
+    `They used to come ${avgHabit.toFixed(1)} days a week and have not been back in 7 days. ` +
+    `Usually ${Math.round(usual)} a week go quiet.`;
+  const plan = topShare(quiet.map((h) => h.plan));
+  if (plan && plan.count >= Math.ceil(n / 2)) detail += ` ${plan.count} of them are on ${plan.value}.`;
+  const account = topShare(quiet.map((h) => h.accountId));
+  if (account && account.count >= 3) detail += ` ${account.count} are from ${account.value}.`;
+
+  return [
+    {
+      rule: "users_gone_quiet",
+      key: "all",
+      severity,
+      title: `${fmt(n)} regular ${n === 1 ? "user" : "users"} went quiet this week`,
+      detail,
+      people: quiet.slice(0, 10).map((h) => ({
+        id: h.userId,
+        note: [
+          `${h.habit.toFixed(1)} days a week`,
+          h.lastSeen === undefined ? undefined : `last seen ${shortDay(h.lastSeen)}`,
+          h.accountId,
+          h.plan,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      })),
+    },
+  ];
+}
+
+export function newUserRetentionDrop(a: Activity, endDay: number, t: Thresholds): Finding[] {
+  const all = cohorts(a, endDay, 8, 1).filter((c) => c.retention[0] !== null && c.retention[0] !== undefined);
+  const latest = all.at(-1);
+  if (!latest || latest.size < t.cohortMinSize) return [];
+  const before = all.slice(-5, -1).filter((c) => c.size >= t.cohortMinSize);
+  if (before.length < 2) return [];
+  const now = latest.retention[0] ?? 0;
+  const usual = mean(before.map((c) => c.retention[0] ?? 0));
+  const dropPts = (usual - now) * 100;
+  // Two-proportion z-test of the latest cohort against the previous ones pooled, so a
+  // small cohort's ordinary scatter does not page anyone.
+  const prevSize = before.reduce((s, c) => s + c.size, 0);
+  const pooled = (now * latest.size + usual * prevSize) / (latest.size + prevSize);
+  const se = Math.sqrt(pooled * (1 - pooled) * (1 / latest.size + 1 / prevSize));
+  const z = se > 0 ? (now - usual) / se : 0;
+  if (dropPts < t.retentionDropPts || z > -t.retentionZ) return [];
+
+  return [
+    {
+      rule: "new_user_retention_drop",
+      // Cohort windows slide daily, so key on the rule: one retention alert per cooldown.
+      key: "all",
+      severity: dropPts >= 2 * t.retentionDropPts ? "critical" : "warn",
+      title: `Week-1 retention for new users fell to ${pct(now)} (−${dropPts.toFixed(1)} pts)`,
+      detail:
+        `Of the ${fmt(latest.size)} people who started the week of ${shortDay(latest.start)}, ` +
+        `${pct(now)} came back in their second week, against ${pct(usual)} for the ${before.length} cohorts before.`,
+    },
+  ];
+}
+
+export function accountDrops(a: Activity, endDay: number, t: Thresholds): Finding[] {
+  return accountHealth(a, endDay)
+    // The last condition keeps small accounts' normal week-to-week wobble out: the fall
+    // must exceed `accountZ` times the Poisson noise expected at that account's usual level.
+    .filter(
+      (h) =>
+        h.baseline >= t.accountMinBaseline &&
+        h.change <= -t.accountDrop &&
+        h.baseline - h.current >= t.accountZ * Math.sqrt(h.baseline),
+    )
+    .slice(0, 10)
+    .map((h) => ({
+      rule: "account_drop" as const,
+      key: h.accountId,
+      severity: (h.change <= -0.7 ? "critical" : "warn") as Severity,
+      title: `${h.accountId}: ${h.current} active ${h.current === 1 ? "user" : "users"} this week, usually ${Math.round(h.baseline)}`,
+      detail:
+        `Weekly active users at ${h.accountId} fell ${Math.round(-h.change * 100)}% ` +
+        `against their four-week average, across ${h.seats} known ${h.seats === 1 ? "seat" : "seats"}.`,
+    }));
+}
+
+function topShare(values: (string | undefined)[]): { value: string; count: number } | undefined {
+  const counts = new Map<string, number>();
+  for (const v of values) if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let best: { value: string; count: number } | undefined;
+  for (const [value, count] of counts) if (!best || count > best.count) best = { value, count };
+  return best;
+}
+
+export function pct(x: number): string {
+  return `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`;
+}
+
+export function fmt(n: number): string {
+  return n.toLocaleString("en-US");
+}

@@ -1,0 +1,142 @@
+/**
+ * Storage on Node's built-in SQLite. One row per user per active day, one row per
+ * user for traits, one row per alert sent. No raw event log is kept.
+ */
+
+import { DatabaseSync } from "node:sqlite";
+import { Activity } from "./activity.js";
+import type { Finding, Severity } from "./detect.js";
+
+export interface TrackInput {
+  userId: string;
+  day: number;
+  accountId?: string | undefined;
+  plan?: string | undefined;
+}
+
+export interface SentAlert {
+  project: string;
+  rule: string;
+  key: string;
+  severity: Severity;
+  title: string;
+  detail: string;
+  day: number;
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS user_days (
+  project TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  day     INTEGER NOT NULL,
+  hits    INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (project, user_id, day)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS users (
+  project    TEXT NOT NULL,
+  user_id    TEXT NOT NULL,
+  first_day  INTEGER NOT NULL,
+  account_id TEXT,
+  plan       TEXT,
+  PRIMARY KEY (project, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS alerts (
+  id       INTEGER PRIMARY KEY,
+  project  TEXT NOT NULL,
+  rule     TEXT NOT NULL,
+  key      TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  title    TEXT NOT NULL,
+  detail   TEXT NOT NULL,
+  day      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS alerts_by_rule ON alerts (project, rule, key, day);
+`;
+
+export class Store {
+  readonly db: DatabaseSync;
+
+  constructor(path = ":memory:") {
+    this.db = new DatabaseSync(path);
+    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    this.db.exec(SCHEMA);
+  }
+
+  /** Record activity. Repeated calls for the same user and day only bump a counter. */
+  track(project: string, inputs: readonly TrackInput[]): void {
+    const day = this.db.prepare(
+      `INSERT INTO user_days (project, user_id, day) VALUES (?, ?, ?)
+       ON CONFLICT (project, user_id, day) DO UPDATE SET hits = hits + 1`,
+    );
+    const user = this.db.prepare(
+      `INSERT INTO users (project, user_id, first_day, account_id, plan) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (project, user_id) DO UPDATE SET
+         first_day  = min(first_day, excluded.first_day),
+         account_id = coalesce(excluded.account_id, account_id),
+         plan       = coalesce(excluded.plan, plan)`,
+    );
+    this.db.exec("BEGIN");
+    try {
+      for (const i of inputs) {
+        day.run(project, i.userId, i.day);
+        user.run(project, i.userId, i.day, i.accountId ?? null, i.plan ?? null);
+      }
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  /** Load a project's activity from `fromDay` onwards. */
+  activity(project: string, fromDay = 0): Activity {
+    const a = new Activity();
+    const days = this.db
+      .prepare("SELECT user_id, day FROM user_days WHERE project = ? AND day >= ?")
+      .all(project, fromDay) as { user_id: string; day: number }[];
+    for (const row of days) a.add(row.user_id, row.day);
+    const users = this.db
+      .prepare("SELECT user_id, first_day, account_id, plan FROM users WHERE project = ?")
+      .all(project) as { user_id: string; first_day: number; account_id: string | null; plan: string | null }[];
+    for (const row of users) {
+      a.setTraits(row.user_id, { firstDay: row.first_day, accountId: row.account_id, plan: row.plan });
+    }
+    return a;
+  }
+
+  projects(): string[] {
+    const rows = this.db.prepare("SELECT DISTINCT project FROM users ORDER BY project").all() as { project: string }[];
+    return rows.map((r) => r.project);
+  }
+
+  /** The last alert sent for this rule and key, if any. */
+  lastAlert(project: string, rule: string, key: string): SentAlert | undefined {
+    return this.db
+      .prepare(
+        `SELECT project, rule, key, severity, title, detail, day FROM alerts
+         WHERE project = ? AND rule = ? AND key = ? ORDER BY day DESC, id DESC LIMIT 1`,
+      )
+      .get(project, rule, key) as SentAlert | undefined;
+  }
+
+  recordAlert(project: string, f: Finding, day: number): void {
+    this.db
+      .prepare("INSERT INTO alerts (project, rule, key, severity, title, detail, day) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(project, f.rule, f.key, f.severity, f.title, f.detail, day);
+  }
+
+  recentAlerts(project: string, limit = 20): SentAlert[] {
+    return this.db
+      .prepare(
+        `SELECT project, rule, key, severity, title, detail, day FROM alerts
+         WHERE project = ? ORDER BY day DESC, id ASC LIMIT ?`,
+      )
+      .all(project, limit) as unknown as SentAlert[];
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}
