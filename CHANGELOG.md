@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Filter the dashboard and `GET /v1/projects/:id/summary` by plan with `?plan=Pro`; the dashboard shows a plan switcher when a project has more than one plan.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

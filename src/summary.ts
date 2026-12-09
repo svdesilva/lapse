@@ -35,7 +35,8 @@ export interface Summary {
   change: string;
 }
 
-export function summarize(a: Activity, day: number): Summary {
+/** `segment` names a filtered population, e.g. "Pro", and appears in the headline. */
+export function summarize(a: Activity, day: number, segment?: string): Summary {
   const now = stickinessAt(a, day);
   const weekAgo = stickinessAt(a, day - 7);
   const d = drift(a, day);
@@ -50,14 +51,14 @@ export function summarize(a: Activity, day: number): Summary {
     slipping: d.slipping,
     accounts: accountHealth(a, day),
     cohorts: cohorts(a, day, 8, 6),
-    headline: headline(now),
+    headline: headline(now, segment),
     change: change(now, weekAgo),
   };
 }
 
-export function headline(now: StickinessPoint): string {
+export function headline(now: StickinessPoint, segment?: string): string {
   if (now.mau === 0) return "No one has been counted yet. Add the snippet and lapse starts counting.";
-  return `On a typical day last week, ${pct(now.stickiness)} of this month's ${fmt(now.mau)} users came back.`;
+  return `On a typical day last week, ${pct(now.stickiness)} of this month's ${fmt(now.mau)} ${segment ? `${segment} ` : ""}users came back.`;
 }
 
 export function change(now: StickinessPoint, before: StickinessPoint): string {
