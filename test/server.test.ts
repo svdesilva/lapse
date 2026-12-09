@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { parseConfig } from "../src/config.js";
+import { createApp, parseEvent } from "../src/server.js";
+import { seed } from "../src/seed.js";
+import { Store } from "../src/store.js";
+import { DAY_MS, dayOf } from "../src/time.js";
+
+const NOW = 20_001 * DAY_MS + 3_600_000;
+
+function app(adminToken?: string) {
+  const store = new Store();
+  const config = parseConfig({
+    projects: [
+      { id: "web", name: "Web app", writeKey: "wk_web_123456" },
+      { id: "ios", name: "iOS", writeKey: "wk_ios_123456" },
+    ],
+    adminToken,
+  });
+  return { store, handle: createApp(store, config, { now: () => NOW }) };
+}
+
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  new Request("http://lapse.test/v1/track", { method: "POST", body: JSON.stringify(body), headers });
+
+describe("POST /v1/track", () => {
+  it("accepts a batch keyed in the body, as sendBeacon sends it", async () => {
+    const { store, handle } = app();
+    const res = await handle(post({ key: "wk_web_123456", events: [{ userId: "u1", accountId: "acme", plan: "Pro" }, { userId: 42 }] }));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ accepted: 2, rejected: [] });
+    const a = store.activity("web");
+    expect([...a.activeOn(dayOf(NOW))].sort()).toEqual(["42", "u1"]);
+    expect(a.users.get("u1")).toMatchObject({ accountId: "acme", plan: "Pro" });
+    expect(store.activity("ios").users.size).toBe(0);
+  });
+
+  it("accepts a bearer key and a single event", async () => {
+    const { handle } = app();
+    const res = await handle(post({ userId: "u1" }, { authorization: "Bearer wk_ios_123456" }));
+    expect(await res.json()).toEqual({ accepted: 1, rejected: [] });
+  });
+
+  it("counts a user once per day however often they call", async () => {
+    const { store, handle } = app();
+    for (let i = 0; i < 3; i++) await handle(post({ key: "wk_web_123456", userId: "u1" }));
+    expect(store.activity("web").byUser.get("u1")!.size).toBe(1);
+  });
+
+  it("rejects unknown keys, bad JSON and bad events", async () => {
+    const { handle } = app();
+    expect((await handle(post({ key: "nope", userId: "u1" }))).status).toBe(401);
+    const bad = new Request("http://lapse.test/v1/track", { method: "POST", body: "{" });
+    expect((await handle(bad)).status).toBe(400);
+    const res = await handle(post({ key: "wk_web_123456", events: [{ userId: "" }, { userId: "ok" }] }));
+    expect(await res.json()).toEqual({ accepted: 1, rejected: [{ index: 0, reason: "userId must be 1 to 200 characters" }] });
+  });
+
+  it("answers CORS preflight", async () => {
+    const { handle } = app();
+    const res = await handle(new Request("http://lapse.test/v1/track", { method: "OPTIONS" }));
+    expect(res.status).toBe(204);
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  });
+});
+
+describe("parseEvent", () => {
+  it("keeps timestamps within the last week and refuses older ones", () => {
+    expect(parseEvent({ userId: "u", timestamp: new Date(NOW - 2 * DAY_MS).toISOString() }, NOW)).toMatchObject({ day: dayOf(NOW) - 2 });
+    expect(parseEvent({ userId: "u", timestamp: NOW - 30 * DAY_MS }, NOW)).toMatch(/last 7 days/);
+    expect(parseEvent({ userId: "u", timestamp: "soon" }, NOW)).toMatch(/ISO 8601/);
+    expect(parseEvent({ userId: "u", plan: "x".repeat(61) }, NOW)).toMatch(/plan/);
+  });
+});
+
+describe("reading data", () => {
+  it("requires the admin token when one is set", async () => {
+    const { handle } = app("s3cret-token");
+    expect((await handle(new Request("http://lapse.test/p/web"))).status).toBe(401);
+    const basic = "Basic " + Buffer.from("me:s3cret-token").toString("base64");
+    expect((await handle(new Request("http://lapse.test/p/web", { headers: { authorization: basic } }))).status).toBe(200);
+    const wrong = "Basic " + Buffer.from("me:guess").toString("base64");
+    expect((await handle(new Request("http://lapse.test/p/web", { headers: { authorization: wrong } }))).status).toBe(401);
+  });
+
+  it("still accepts writes without the admin token", async () => {
+    const { handle } = app("s3cret-token");
+    expect((await handle(post({ key: "wk_web_123456", userId: "u" }))).status).toBe(202);
+  });
+
+  it("renders the dashboard and the summary API", async () => {
+    const { store, handle } = app();
+    store.track("web", seed({ endDay: dayOf(NOW) - 1, incident: true, users: 600, accounts: 40 }).inputs);
+    const page = await (await handle(new Request("http://lapse.test/p/web"))).text();
+    expect(page).toContain("On a typical day last week");
+    expect(page).toContain("Regular users who went quiet");
+    const summary = (await (await handle(new Request("http://lapse.test/v1/projects/web/summary"))).json()) as Record<string, unknown>;
+    expect(summary.project).toBe("web");
+    expect(summary).toHaveProperty("cohorts");
+    expect(summary).not.toHaveProperty("daily");
+  });
+
+  it("shows the install snippet for a project with no data", async () => {
+    const { handle } = app();
+    const page = await (await handle(new Request("http://lapse.test/p/ios"))).text();
+    expect(page).toContain("No one has been counted yet");
+    expect(page).toContain("wk_ios_123456");
+  });
+
+  it("escapes user-supplied ids in the dashboard", async () => {
+    const { store, handle } = app();
+    const day = dayOf(NOW) - 1;
+    const inputs = [];
+    for (let d = day - 60; d <= day - 8; d++) inputs.push({ userId: "<img src=x onerror=alert(1)>", day: d });
+    store.track("web", inputs);
+    const page = await (await handle(new Request("http://lapse.test/p/web"))).text();
+    expect(page).not.toContain("<img src=x");
+    expect(page).toContain("&lt;img src=x");
+  });
+
+  it("serves the browser snippet and a health check", async () => {
+    const { handle } = app("s3cret-token");
+    const js = await handle(new Request("http://lapse.test/lapse.js"));
+    expect(js.headers.get("content-type")).toContain("javascript");
+    expect(await js.text()).toContain("sendBeacon");
+    expect(await (await handle(new Request("http://lapse.test/healthz"))).text()).toBe("ok");
+  });
+});
