@@ -55,7 +55,7 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
       if (dash && req.method === "GET") {
         const project = byId.get(dash[1]!);
         if (!project) return notFound();
-        return html(dashboard(project, url.origin));
+        return html(dashboard(project, url.origin, url.searchParams.get("plan")));
       }
       const forget = path.match(/^\/v1\/projects\/([a-z0-9_-]+)\/users\/([^/]+)$/);
       if (forget && req.method === "DELETE") {
@@ -70,9 +70,10 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
         const project = byId.get(api[1]!);
         if (!project) return notFound();
         const day = today(now()) - 1;
-        const s = summarize(store.activity(project.id, day - 140), day);
+        const { activity, plan } = scoped(project, day, url.searchParams.get("plan"));
+        const s = summarize(activity, day, plan);
         const { daily: _daily, ...rest } = s;
-        return json({ project: project.id, ...rest });
+        return json({ project: project.id, plan: plan ?? null, ...rest });
       }
       return notFound();
     } catch (err) {
@@ -81,12 +82,23 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
     }
   };
 
-  function dashboard(project: ProjectConfig, origin: string): string {
+  /** The project's activity, narrowed to one plan when `plan` names a known one. */
+  function scoped(project: ProjectConfig, day: number, plan: string | null) {
+    const all = store.activity(project.id, day - 140);
+    const plans = [...new Set([...all.users.values()].map((u) => u.plan).filter((p): p is string => !!p))].sort();
+    if (!plan || !plans.includes(plan)) return { activity: all, plans, plan: undefined };
+    return { activity: all.subset((_, info) => info.plan === plan), plans, plan };
+  }
+
+  function dashboard(project: ProjectConfig, origin: string, planParam: string | null): string {
     const day = today(now()) - 1;
-    const summary = summarize(store.activity(project.id, day - 140), day);
+    const { activity, plans, plan } = scoped(project, day, planParam);
+    const summary = summarize(activity, day, plan);
     return renderDashboard({
       project,
       summary,
+      plans,
+      plan,
       alerts: store.recentAlerts(project.id),
       origin: config.publicUrl ?? origin,
       writeKey: project.writeKey,

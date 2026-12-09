@@ -141,3 +141,22 @@ describe("forgetting a user", () => {
     expect(((await again.json()) as { removed: boolean }).removed).toBe(false);
   });
 });
+
+describe("filtering by plan", () => {
+  it("narrows the dashboard and summary to one plan and ignores unknown plans", async () => {
+    const { store, handle } = app();
+    store.track("web", seed({ endDay: dayOf(NOW) - 1, users: 600, accounts: 40 }).inputs);
+    const all = (await (await handle(new Request("http://lapse.test/v1/projects/web/summary"))).json()) as { plan: null; now: { mau: number } };
+    const pro = (await (await handle(new Request("http://lapse.test/v1/projects/web/summary?plan=Pro"))).json()) as { plan: string; now: { mau: number } };
+    expect(all.plan).toBeNull();
+    expect(pro.plan).toBe("Pro");
+    expect(pro.now.mau).toBeGreaterThan(0);
+    expect(pro.now.mau).toBeLessThan(all.now.mau);
+    const bogus = (await (await handle(new Request("http://lapse.test/v1/projects/web/summary?plan=Nope"))).json()) as { plan: null };
+    expect(bogus.plan).toBeNull();
+    const page = await (await handle(new Request("http://lapse.test/p/web?plan=Pro"))).text();
+    expect(page).toContain('aria-label="Filter by plan"');
+    expect(page).toMatch(/of this month&#39;s [\d,]+ Pro users came back/);
+    expect(page).toContain('href="/p/web?plan=Pro" aria-current="page"');
+  });
+});

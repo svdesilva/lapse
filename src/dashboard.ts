@@ -18,6 +18,10 @@ export interface DashboardInput {
   writeKey?: string | undefined;
   /** Other projects, for the switcher. */
   projects: { id: string; name: string }[];
+  /** Plans seen in this project, for the segment filter. */
+  plans?: string[];
+  /** The plan the page is filtered to, if any. */
+  plan?: string | undefined;
 }
 
 export function renderDashboard(d: DashboardInput): string {
@@ -30,14 +34,25 @@ export function renderDashboard(d: DashboardInput): string {
           .map((p) => `<a href="/p/${esc(p.id)}"${p.id === d.project.id ? ' aria-current="page"' : ""}>${esc(p.name)}</a>`)
           .join("")}</nav>`
       : "";
+  const plans = d.plans ?? [];
+  const segments =
+    plans.length > 1
+      ? `<nav class="switch segments" aria-label="Filter by plan">${[undefined, ...plans]
+          .map((p) => {
+            const href = p ? `/p/${esc(d.project.id)}?plan=${encodeURIComponent(p)}` : `/p/${esc(d.project.id)}`;
+            return `<a href="${href}"${p === d.plan ? ' aria-current="page"' : ""}>${esc(p ?? "All plans")}</a>`;
+          })
+          .join("")}</nav>`
+      : "";
   return page(
-    `${d.project.name} · lapse`,
+    `${d.project.name}${d.plan ? ` (${d.plan})` : ""} · lapse`,
     `<header class="top">
       <span class="brand">lapse</span>
       <span class="proj">${esc(d.project.name)}</span>
       <span class="through">Through ${esc(shortDay(s.day))}</span>
     </header>
     ${switcher}
+    ${segments}
     <main>${body}</main>
     <footer>Stickiness is the average daily actives over the last 7 days divided by the actives over the last 28. Regular users come at least 2 days a week. <a href="https://github.com/svdesilva/lapse/blob/main/docs/metrics.md">How lapse measures</a></footer>`,
   );
@@ -247,7 +262,7 @@ body{margin:0;padding:28px 24px 64px}
 .proj{font-weight:600}
 .through{margin-left:auto;color:var(--muted);font-size:14px}
 .switch{display:flex;gap:14px;padding-top:10px;font-size:14px}
-.switch a{color:var(--muted);text-decoration:none}.switch a[aria-current]{color:var(--ink);font-weight:600}
+.switch a{color:var(--muted);text-decoration:none}.segments{padding-top:6px}.segments a{padding:2px 10px;border:1px solid var(--rule);border-radius:999px}.segments a[aria-current]{border-color:var(--teal);color:var(--teal)}.switch a[aria-current]{color:var(--ink);font-weight:600}
 .lede{padding:56px 0 28px}
 h1{font-size:clamp(28px,4.6vw,46px);line-height:1.12;letter-spacing:-.025em;font-weight:600;margin:0;max-width:22ch;text-wrap:balance}
 .change{font-size:19px;color:var(--muted);margin:14px 0 0;max-width:60ch}
