@@ -11,6 +11,8 @@ One pull request per item, in order. Each one ships with tests, docs and a CHANG
 - [ ] 05 channels/teams-discord: Microsoft Teams and Discord webhook presets with their native card formats.
 - [ ] 06 ingest/rate-limit: per-write-key token bucket on `/v1/track` with a 429 and `retry-after`.
 - [x] 07 dashboard/segments: filter the dashboard by plan; the URL keeps the filter.
+- [x] 06 ingest/rate-limit: per-write-key token bucket on `/v1/track` with a 429 and `retry-after`.
+- [ ] 07 dashboard/segments: filter the dashboard by plan; the URL keeps the filter.
 - [ ] 08 metrics/features: optional `feature` field on events; per-feature reach (share of monthly actives) and stickiness on the dashboard.
 - [ ] 09 deploy/guides: one-page deploy guides and config files for Fly.io, Render and Railway, each tested end to end.
 - [ ] 10 dashboard/retention-curve: average retention curve across cohorts with the latest cohort overlaid.

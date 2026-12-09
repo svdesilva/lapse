@@ -5,6 +5,7 @@
 ### Added
 - `lapse forget <user_id>` and `DELETE /v1/projects/:id/users/:userId` (admin) remove every row stored for a user, for deletion requests.
 - Filter the dashboard and `GET /v1/projects/:id/summary` by plan with `?plan=Pro`; the dashboard shows a plan switcher when a project has more than one plan.
+- Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
 
 ## [0.1.0] - 2026-12-09
 

@@ -26,6 +26,23 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
   const now = opts.now ?? Date.now;
   const byKey = new Map(config.projects.map((p) => [p.writeKey, p]));
   const byId = new Map(config.projects.map((p) => [p.id, p]));
+  const buckets = new Map<string, { tokens: number; at: number }>();
+
+  /** Token bucket per write key: `ingestPerMinute` capacity, refilled evenly. Returns seconds to wait, or 0. */
+  function throttle(key: string): number {
+    const rate = config.ingestPerMinute;
+    if (rate <= 0) return 0;
+    const t = now();
+    const b = buckets.get(key) ?? { tokens: rate, at: t };
+    b.tokens = Math.min(rate, b.tokens + ((t - b.at) / 60_000) * rate);
+    b.at = t;
+    buckets.set(key, b);
+    if (b.tokens >= 1) {
+      b.tokens -= 1;
+      return 0;
+    }
+    return Math.ceil(((1 - b.tokens) / rate) * 60);
+  }
 
   return async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -119,6 +136,12 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
     const key = bearer || (typeof body.key === "string" ? body.key : "");
     const project = byKey.get(key);
     if (!project) return json({ error: "unknown write key" }, 401);
+    const wait = throttle(key);
+    if (wait > 0) {
+      const res = json({ error: "too many requests", retryAfterSeconds: wait }, 429);
+      res.headers.set("retry-after", String(wait));
+      return res;
+    }
 
     const events = Array.isArray(body.events) ? body.events : [body];
     if (events.length > MAX_EVENTS) return json({ error: `at most ${MAX_EVENTS} events per request` }, 413);
