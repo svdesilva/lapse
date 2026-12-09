@@ -125,3 +125,19 @@ describe("reading data", () => {
     expect(await (await handle(new Request("http://lapse.test/healthz"))).text()).toBe("ok");
   });
 });
+
+describe("forgetting a user", () => {
+  it("deletes every row for that user and nobody else, behind the admin token", async () => {
+    const { store, handle } = app("s3cret-token");
+    const auth = { authorization: "Bearer s3cret-token" };
+    await handle(post({ key: "wk_web_123456", events: [{ userId: "gone@example.com", plan: "Pro" }, { userId: "stays" }] }));
+    const url = "http://lapse.test/v1/projects/web/users/" + encodeURIComponent("gone@example.com");
+    expect((await handle(new Request(url, { method: "DELETE" }))).status).toBe(401);
+    const res = await handle(new Request(url, { method: "DELETE", headers: auth }));
+    expect(await res.json()).toEqual({ project: "web", userId: "gone@example.com", removed: true, rows: { days: 1, users: 1 } });
+    const a = store.activity("web");
+    expect([...a.users.keys()]).toEqual(["stays"]);
+    const again = await handle(new Request(url, { method: "DELETE", headers: auth }));
+    expect(((await again.json()) as { removed: boolean }).removed).toBe(false);
+  });
+});

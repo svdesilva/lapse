@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- `lapse forget <user_id>` and `DELETE /v1/projects/:id/users/:userId` (admin) remove every row stored for a user, for deletion requests.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

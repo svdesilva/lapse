@@ -21,6 +21,7 @@ Usage
   lapse check [--dry-run]    Run the check now and send alerts [--digest to include the summary]
   lapse import <file.csv>    Load history: user_id,date[,account_id,plan] (date as YYYY-MM-DD)
   lapse report               Print this week's summary and findings
+  lapse forget <user_id>     Delete everything stored about one user
   lapse demo                 Seed a synthetic product with an incident and open its dashboard
 
 Options
@@ -92,6 +93,15 @@ async function main(argv: string[]): Promise<number> {
       const s = summarize(a, day);
       const name = config.projects.find((p) => p.id === project)?.name ?? project;
       process.stdout.write(toText({ project, name, day, findings: detect(a, day, config.thresholds), summary: s }));
+      return 0;
+    }
+    case "forget": {
+      const userId = rest[0];
+      if (!userId) throw new Error("Give a user id: lapse forget user_123");
+      const config = loadConfig(values.config!);
+      const project = pickProject(config, values.project);
+      const { days, users } = new Store(config.database).forget(project, userId);
+      console.log(days + users === 0 ? `No data for ${userId} in ${project}.` : `Deleted ${userId} from ${project}: ${days} active days.`);
       return 0;
     }
     case "demo":
