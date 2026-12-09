@@ -1,0 +1,13 @@
+# Changelog
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-09
+
+### Added
+- Ingest API (`POST /v1/track`), browser snippet (`/lapse.js`) and a dependency-free server client.
+- Stickiness (7-day average DAU / 28-day actives), weekly cohorts anchored on each user's first day, per-user habits, and per-account weekly actives.
+- Four alert rules with size and significance guards: stickiness drop, regular users gone quiet, new-user week-1 retention drop, account pull-back.
+- Delivery to Slack (Block Kit), email (Resend), SMS (Twilio), generic webhooks and the console, with a 7-day cooldown and escalation.
+- Server-rendered dashboard with light and dark themes, a table view for the chart, and an install snippet for empty projects.
+- CLI: `init`, `serve`, `check`, `import`, `report`, `demo`; Docker image; accuracy benchmark on synthetic products.

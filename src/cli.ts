@@ -1,0 +1,206 @@
+/** lapse command line: init, serve, check, import, report, demo. */
+
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { channelsFor, checkAll } from "./check.js";
+import { type Config, loadConfig, parseConfig } from "./config.js";
+import { detect } from "./detect.js";
+import { toText } from "./alerts/message.js";
+import { seed } from "./seed.js";
+import { listen, createApp } from "./server.js";
+import { Store, type TrackInput } from "./store.js";
+import { summarize } from "./summary.js";
+import { parseDay, today } from "./time.js";
+
+const HELP = `lapse: know when people stop coming back.
+
+Usage
+  lapse init                 Write lapse.config.json with a new project and write key
+  lapse serve                Run the API, dashboard and daily check
+  lapse check [--dry-run]    Run the check now and send alerts [--digest to include the summary]
+  lapse import <file.csv>    Load history: user_id,date[,account_id,plan] (date as YYYY-MM-DD)
+  lapse report               Print this week's summary and findings
+  lapse demo                 Seed a synthetic product with an incident and open its dashboard
+
+Options
+  -c, --config <path>        Config file (default lapse.config.json)
+  -p, --project <id>         Project for import and report (default: the first one)
+      --port <n>             Port for serve and demo
+`;
+
+async function main(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      config: { type: "string", short: "c", default: "lapse.config.json" },
+      project: { type: "string", short: "p" },
+      port: { type: "string" },
+      "dry-run": { type: "boolean", default: false },
+      digest: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+      version: { type: "boolean", short: "v", default: false },
+    },
+  });
+  const [command, ...rest] = positionals;
+  if (values.version) {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    console.log(pkg.version);
+    return 0;
+  }
+  if (values.help || !command) {
+    console.log(HELP);
+    return command || values.help ? 0 : 1;
+  }
+
+  switch (command) {
+    case "init":
+      return init(values.config!);
+    case "serve":
+      return serve(loadConfig(values.config!), values.port);
+    case "check": {
+      const config = loadConfig(values.config!);
+      const store = new Store(config.database);
+      const results = await checkAll(store, config, channelsFor(config), {
+        dryRun: values["dry-run"],
+        forceDigest: values.digest,
+      });
+      for (const r of results) {
+        console.log(`${r.project}: ${r.findings.length} findings, ${r.sent.length} new${values["dry-run"] ? " (dry run, nothing sent)" : ""}`);
+        for (const f of values["dry-run"] ? r.findings : r.sent) console.log(`  [${f.severity}] ${f.title}`);
+        for (const e of r.errors) console.error(`  ${e.channel} failed: ${e.error}`);
+      }
+      return results.some((r) => r.errors.length) ? 1 : 0;
+    }
+    case "import": {
+      const file = rest[0];
+      if (!file) throw new Error("Give a CSV file: lapse import activity.csv");
+      const config = loadConfig(values.config!);
+      const project = pickProject(config, values.project);
+      const inputs = parseCsv(readFileSync(file, "utf8"));
+      new Store(config.database).track(project, inputs);
+      console.log(`Imported ${inputs.length} active days into ${project}.`);
+      return 0;
+    }
+    case "report": {
+      const config = loadConfig(values.config!);
+      const project = pickProject(config, values.project);
+      const store = new Store(config.database);
+      const day = today() - 1;
+      const a = store.activity(project, day - 140);
+      const s = summarize(a, day);
+      const name = config.projects.find((p) => p.id === project)?.name ?? project;
+      process.stdout.write(toText({ project, name, day, findings: detect(a, day, config.thresholds), summary: s }));
+      return 0;
+    }
+    case "demo":
+      return demo(values.port);
+    default:
+      console.error(`Unknown command: ${command}\n\n${HELP}`);
+      return 1;
+  }
+}
+
+function init(path: string): number {
+  if (existsSync(path)) {
+    console.error(`${path} already exists.`);
+    return 1;
+  }
+  const config = {
+    projects: [{ id: "my-app", name: "My app", writeKey: `wk_${randomBytes(12).toString("hex")}` }],
+    database: "lapse.db",
+    publicUrl: "http://localhost:8787",
+    adminToken: "$LAPSE_ADMIN_TOKEN",
+    schedule: { hourUtc: 14, digestWeekday: 1, cooldownDays: 7 },
+    channels: {
+      slack: { webhookUrl: "$SLACK_WEBHOOK_URL" },
+    },
+  };
+  writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
+  console.log(`Wrote ${path}.
+Next:
+  export LAPSE_ADMIN_TOKEN=$(openssl rand -hex 16)
+  export SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...
+  lapse serve`);
+  return 0;
+}
+
+async function serve(config: Config, portArg?: string): Promise<number> {
+  const loopback = ["127.0.0.1", "localhost", "::1"].includes(config.host);
+  if (!loopback && !config.adminToken) {
+    throw new Error(`Set adminToken before listening on ${config.host}; the dashboard shows user ids.`);
+  }
+  const store = new Store(config.database);
+  const port = portArg ? Number(portArg) : config.port;
+  await listen(createApp(store, config), port, config.host);
+  console.log(`lapse listening on http://${config.host}:${port}`);
+
+  const channels = channelsFor(config);
+  let lastRun = -1;
+  const tick = async () => {
+    const now = new Date();
+    if (now.getUTCHours() !== config.schedule.hourUtc || lastRun === today()) return;
+    lastRun = today();
+    for (const r of await checkAll(store, config, channels)) {
+      console.log(`[check] ${r.project}: ${r.sent.length} sent${r.digest ? " with digest" : ""}`);
+      for (const e of r.errors) console.error(`[check] ${r.project} ${e.channel}: ${e.error}`);
+    }
+  };
+  setInterval(() => void tick().catch((err) => console.error("[check]", err)), 60_000).unref?.();
+  void tick();
+  return new Promise(() => {});
+}
+
+async function demo(portArg?: string): Promise<number> {
+  const config = parseConfig({
+    projects: [{ id: "demo", name: "Fieldnotes (synthetic)", writeKey: "wk_demo_public" }],
+    database: ":memory:",
+    channels: { console: true },
+  });
+  const store = new Store(":memory:");
+  const endDay = today() - 1;
+  const { inputs } = seed({ endDay, incident: true });
+  store.track("demo", inputs);
+  console.log(`Seeded ${inputs.length} active days for 1,500 synthetic users across 90 accounts.`);
+  console.log("The last week contains a regression on the Pro plan and in two large accounts.");
+  await checkAll(store, config, channelsFor(config), { forceDigest: true, now: Date.now() });
+  const port = portArg ? Number(portArg) : 8787;
+  await listen(createApp(store, config), port, "127.0.0.1");
+  console.log(`\nDashboard: http://127.0.0.1:${port}/p/demo  (Ctrl-C to stop)`);
+  return new Promise(() => {});
+}
+
+function pickProject(config: Config, id: string | undefined): string {
+  const project = id ? config.projects.find((p) => p.id === id) : config.projects[0];
+  if (!project) throw new Error(`No project ${id} in the config.`);
+  return project.id;
+}
+
+/** Parse `user_id,date[,account_id,plan]` with an optional header row. */
+export function parseCsv(text: string): TrackInput[] {
+  const out: TrackInput[] = [];
+  for (const [i, line] of text.split(/\r?\n/).entries()) {
+    if (!line.trim()) continue;
+    const [userId, date, accountId, plan] = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+    if (i === 0 && date && !/^\d{4}-\d{2}-\d{2}/.test(date)) continue;
+    if (!userId || !date) throw new Error(`Line ${i + 1}: expected user_id,date`);
+    out.push({ userId, day: parseDay(date.slice(0, 10)), accountId: accountId || undefined, plan: plan || undefined });
+  }
+  return out;
+}
+
+/** Run the CLI with this process's arguments. */
+export function run(): void {
+  main(process.argv.slice(2)).then(
+    (code) => {
+      if (code !== 0) process.exitCode = code;
+    },
+    (err: Error) => {
+      console.error(`lapse: ${err.message}`);
+      process.exitCode = 1;
+    },
+  );
+}
+
+export { main };
