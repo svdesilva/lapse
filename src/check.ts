@@ -44,7 +44,7 @@ export async function checkProject(
   channels: Channel[],
   opts: CheckOptions = {},
 ): Promise<CheckResult> {
-  const endDay = today(opts.now) - 1;
+  const endDay = today(opts.now, project.timezone) - 1;
   const activity = store.activity(project.id, endDay - 140);
   const findings = detect(activity, endDay, config.thresholds);
   const sent = findings.filter((f) => isNew(store, project.id, f, endDay, config.schedule.cooldownDays));

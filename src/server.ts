@@ -86,7 +86,7 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
       if (api && req.method === "GET") {
         const project = byId.get(api[1]!);
         if (!project) return notFound();
-        const day = today(now()) - 1;
+        const day = today(now(), project.timezone) - 1;
         const { activity, plan } = scoped(project, day, url.searchParams.get("plan"));
         const s = summarize(activity, day, plan);
         const { daily: _daily, ...rest } = s;
@@ -108,7 +108,7 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
   }
 
   function dashboard(project: ProjectConfig, origin: string, planParam: string | null): string {
-    const day = today(now()) - 1;
+    const day = today(now(), project.timezone) - 1;
     const { activity, plans, plan } = scoped(project, day, planParam);
     const summary = summarize(activity, day, plan);
     return renderDashboard({
@@ -149,7 +149,7 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
     const accepted: TrackInput[] = [];
     const rejected: { index: number; reason: string }[] = [];
     events.forEach((e: unknown, index) => {
-      const parsed = parseEvent(e, t);
+      const parsed = parseEvent(e, t, project.timezone);
       if (typeof parsed === "string") rejected.push({ index, reason: parsed });
       else accepted.push(parsed);
     });
@@ -158,8 +158,8 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
   }
 }
 
-/** Validate one event. Returns the input to store, or why it was rejected. */
-export function parseEvent(e: unknown, nowMs: number): TrackInput | string {
+/** Validate one event. Returns the input to store, or why it was rejected. Days are local to `timeZone`. */
+export function parseEvent(e: unknown, nowMs: number, timeZone?: string): TrackInput | string {
   if (!e || typeof e !== "object") return "event must be an object";
   const { userId, accountId, plan, timestamp } = e as Record<string, unknown>;
   if (typeof userId !== "string" && typeof userId !== "number") return "userId is required";
@@ -181,7 +181,7 @@ export function parseEvent(e: unknown, nowMs: number): TrackInput | string {
   }
   return {
     userId: id,
-    day: dayOf(ms),
+    day: dayOf(ms, timeZone),
     accountId: (accountId as string | undefined) || undefined,
     plan: (plan as string | undefined) || undefined,
   };

@@ -9,4 +9,4 @@ export { loadConfig, parseConfig, type Config, type ProjectConfig } from "./conf
 export * from "./alerts/channels.js";
 export { toText, toSlack, toSms, toEmailHtml, subject, type Message } from "./alerts/message.js";
 export { seed, mulberry32 } from "./seed.js";
-export { dayOf, isoDay, parseDay, today } from "./time.js";
+export { dayOf, isoDay, isTimeZone, parseDay, today } from "./time.js";
