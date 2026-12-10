@@ -4,7 +4,7 @@ Configure channels in `lapse.config.json`. Values that start with `$` come from 
 
 ```json
 {
-  "projects": [{ "id": "my-app", "name": "My app", "writeKey": "wk_..." }],
+  "projects": [{ "id": "my-app", "name": "My app", "writeKey": "wk_...", "timezone": "Europe/Berlin" }],
   "publicUrl": "https://lapse.example.com",
   "adminToken": "$LAPSE_ADMIN_TOKEN",
   "schedule": { "hourUtc": 14, "digestWeekday": 1, "cooldownDays": 7 },
@@ -37,6 +37,6 @@ lapse POSTs JSON with `project`, `name`, `day`, `subject`, `headline`, `findings
 
 ## When messages go out
 
-- Every day at `schedule.hourUtc`, lapse checks the week ending yesterday and sends **new** findings. The same rule and key is not repeated for `cooldownDays` unless a warning becomes critical.
+- Every day at `schedule.hourUtc`, lapse checks the week ending yesterday (in the project's `timezone`, UTC by default) and sends **new** findings. The same rule and key is not repeated for `cooldownDays` unless a warning becomes critical.
 - On `schedule.digestWeekday` (default Monday; `null` turns it off) the message also carries the weekly summary, even when there are no findings.
 - If one channel fails, the others still deliver and the failure is logged; the finding is recorded as sent so a broken webhook does not cause a daily flood elsewhere.

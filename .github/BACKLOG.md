@@ -5,14 +5,12 @@ One pull request per item, in order. Each one ships with tests, docs and a CHANG
 ## v0.2.0: Trust and reach
 
 - [x] 01 privacy/delete-user: `DELETE /v1/projects/:id/users/:userId` (admin) and `lapse forget <userId>`, removing every row for that user; document it in the README privacy section.
-- [ ] 02 time/timezone: optional project `timezone` (IANA name) so days roll over at local midnight; tests across a DST change.
+- [x] 02 time/timezone: optional project `timezone` (IANA name) so days roll over at local midnight; tests across a DST change.
 - [ ] 03 rules/slipping: an alert for regular users who are slipping but not gone, with its own bench row; dashboard section.
 - [ ] 04 rules/quiet-periods: `quietPeriods` in config (date ranges) that suppress alerts and are excluded from baselines, for holidays and planned downtime.
 - [ ] 05 channels/teams-discord: Microsoft Teams and Discord webhook presets with their native card formats.
-- [ ] 06 ingest/rate-limit: per-write-key token bucket on `/v1/track` with a 429 and `retry-after`.
-- [x] 07 dashboard/segments: filter the dashboard by plan; the URL keeps the filter.
 - [x] 06 ingest/rate-limit: per-write-key token bucket on `/v1/track` with a 429 and `retry-after`.
-- [ ] 07 dashboard/segments: filter the dashboard by plan; the URL keeps the filter.
+- [x] 07 dashboard/segments: filter the dashboard by plan; the URL keeps the filter.
 - [ ] 08 metrics/features: optional `feature` field on events; per-feature reach (share of monthly actives) and stickiness on the dashboard.
 - [ ] 09 deploy/guides: one-page deploy guides and config files for Fly.io, Render and Railway, each tested end to end.
 - [ ] 10 dashboard/retention-curve: average retention curve across cohorts with the latest cohort overlaid.

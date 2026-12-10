@@ -95,7 +95,7 @@ docker run -p 8787:8787 -v lapse-data:/data -v "$PWD/lapse.config.json:/app/laps
   -e LAPSE_ADMIN_TOKEN -e SLACK_WEBHOOK_URL lapse
 ```
 
-Configuration is one JSON file; any value starting with `$` is read from the environment. See [docs/alerts.md](docs/alerts.md) for Slack, email (Resend), SMS (Twilio) and webhook setup.
+Configuration is one JSON file; any value starting with `$` is read from the environment. Days are UTC unless a project sets `"timezone": "America/New_York"` (any IANA name), so a day rolls over at your users' local midnight; see [docs/metrics.md](docs/metrics.md#activity). See [docs/alerts.md](docs/alerts.md) for Slack, email (Resend), SMS (Twilio) and webhook setup.
 
 ## What it watches
 
