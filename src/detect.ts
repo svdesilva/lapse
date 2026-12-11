@@ -7,7 +7,7 @@ import type { Activity } from "./activity.js";
 import { accountHealth, cohorts, drift, mean, stdev, stickinessAt, weeklyStickiness } from "./metrics.js";
 import { shortDay } from "./time.js";
 
-export type Rule = "stickiness_drop" | "users_gone_quiet" | "account_drop" | "new_user_retention_drop";
+export type Rule = "stickiness_drop" | "users_gone_quiet" | "users_slipping" | "account_drop" | "new_user_retention_drop";
 export type Severity = "warn" | "critical";
 
 export interface Finding {
@@ -38,6 +38,12 @@ export interface Thresholds {
   quietRatio: number;
   /** ...and how many Poisson standard deviations above the usual count it must be. */
   quietZ: number;
+  /** Fewest regular users slipping in one week worth an alert. */
+  slipMinUsers: number;
+  /** How many times the usual weekly count of slipping users counts as unusual... */
+  slipRatio: number;
+  /** ...and how many Poisson standard deviations above the usual count it must be. */
+  slipZ: number;
   /** Share drop in an account's weekly actives that counts as a drop (0.4 = 40%). */
   accountDrop: number;
   /** Ignore accounts that usually have fewer weekly actives than this. */
@@ -60,6 +66,9 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   quietMinUsers: 5,
   quietRatio: 1.5,
   quietZ: 3.5,
+  slipMinUsers: 5,
+  slipRatio: 1.5,
+  slipZ: 4,
   accountDrop: 0.4,
   accountMinBaseline: 5,
   accountZ: 2,
@@ -74,10 +83,11 @@ export function detect(a: Activity, endDay: number, overrides: Partial<Threshold
   const findings = [
     ...stickinessDrop(a, endDay, t),
     ...usersGoneQuiet(a, endDay, t),
+    ...usersSlipping(a, endDay, t),
     ...newUserRetentionDrop(a, endDay, t),
     ...accountDrops(a, endDay, t),
   ];
-  const order: Rule[] = ["stickiness_drop", "users_gone_quiet", "new_user_retention_drop", "account_drop"];
+  const order: Rule[] = ["stickiness_drop", "users_gone_quiet", "users_slipping", "new_user_retention_drop", "account_drop"];
   const rank = (f: Finding) => (f.severity === "critical" ? 0 : 10) + order.indexOf(f.rule);
   return findings.sort((x, y) => rank(x) - rank(y));
 }
@@ -167,6 +177,43 @@ export function usersGoneQuiet(a: Activity, endDay: number, t: Thresholds): Find
         ]
           .filter(Boolean)
           .join(", "),
+      })),
+    },
+  ];
+}
+
+/**
+ * Regular users (3+ days a week) who still come but at most half as often. They are
+ * the ones a nudge can still bring back, so this rule fires earlier than users_gone_quiet.
+ */
+export function usersSlipping(a: Activity, endDay: number, t: Thresholds): Finding[] {
+  const slipping = drift(a, endDay).slipping;
+  const usual = mean([1, 2, 3, 4].map((k) => drift(a, endDay - 7 * k).slipping.length));
+  const n = slipping.length;
+  const z = (n - usual) / Math.sqrt(Math.max(usual, 1));
+  if (n < t.slipMinUsers || n < usual * t.slipRatio || z < t.slipZ) return [];
+
+  const severity: Severity = n >= 3 * Math.max(usual, 1) && n >= 2 * t.slipMinUsers ? "critical" : "warn";
+  const avgHabit = mean(slipping.map((h) => h.habit));
+  const avgRecent = mean(slipping.map((h) => h.recent));
+  let detail =
+    `They used to come ${avgHabit.toFixed(1)} days a week and came ${avgRecent.toFixed(1)} in the last 7 days. ` +
+    `Usually ${Math.round(usual)} a week slip like this.`;
+  const plan = topShare(slipping.map((h) => h.plan));
+  if (plan && plan.count >= Math.ceil(n / 2)) detail += ` ${plan.count} of them are on ${plan.value}.`;
+  const account = topShare(slipping.map((h) => h.accountId));
+  if (account && account.count >= 3) detail += ` ${account.count} are from ${account.value}.`;
+
+  return [
+    {
+      rule: "users_slipping",
+      key: "all",
+      severity,
+      title: `${fmt(n)} regular ${n === 1 ? "user is" : "users are"} slipping`,
+      detail,
+      people: slipping.slice(0, 10).map((h) => ({
+        id: h.userId,
+        note: [`${h.recent} of usual ${h.habit.toFixed(1)} days`, h.accountId, h.plan].filter(Boolean).join(", "),
       })),
     },
   ];
