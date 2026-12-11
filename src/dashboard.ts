@@ -84,6 +84,11 @@ function filled(d: DashboardInput): string {
       ${accountTable(s)}
     </section>
   </div>
+  <section aria-labelledby="slip-h">
+    <h2 id="slip-h">Regular users who are slipping</h2>
+    <p class="note">Came at least 3 days a week for the past month, at most half as often in the last 7 days. Still reachable.</p>
+    ${slippingTable(s)}
+  </section>
   <section aria-labelledby="cohort-h">
     <h2 id="cohort-h">Do new users come back?</h2>
     <p class="note">Share of each signup week active in their 1st to 6th week after joining.</p>
@@ -164,6 +169,19 @@ function quietTable(s: Summary): string {
     .join("");
   const more = s.goneQuiet.length > shown.length ? `<p class="more">and ${fmt(s.goneQuiet.length - shown.length)} more</p>` : "";
   return `<table><thead><tr><th>User</th><th>Usually</th><th>Last seen</th><th>Account</th><th>Plan</th></tr></thead><tbody>${rows}</tbody></table>${more}`;
+}
+
+function slippingTable(s: Summary): string {
+  if (s.slipping.length === 0) return `<p class="none">No regular users are slipping this week.</p>`;
+  const shown = s.slipping.slice(0, 12);
+  const rows = shown
+    .map(
+      (h) =>
+        `<tr><td class="id">${esc(h.userId)}</td><td>${h.habit.toFixed(1)}/wk</td><td>${h.recent}</td><td>${esc(h.accountId ?? "")}</td><td>${esc(h.plan ?? "")}</td></tr>`,
+    )
+    .join("");
+  const more = s.slipping.length > shown.length ? `<p class="more">and ${fmt(s.slipping.length - shown.length)} more</p>` : "";
+  return `<table><thead><tr><th>User</th><th>Usually</th><th>Last 7 days</th><th>Account</th><th>Plan</th></tr></thead><tbody>${rows}</tbody></table>${more}`;
 }
 
 function accountTable(s: Summary): string {

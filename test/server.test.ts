@@ -94,6 +94,8 @@ describe("reading data", () => {
     const page = await (await handle(new Request("http://lapse.test/p/web"))).text();
     expect(page).toContain("On a typical day last week");
     expect(page).toContain("Regular users who went quiet");
+    expect(page).toContain("Regular users who are slipping");
+    expect(page).toMatch(/<h2 id="slip-h">[\s\S]*?<th>Last 7 days<\/th>/);
     const summary = (await (await handle(new Request("http://lapse.test/v1/projects/web/summary"))).json()) as Record<string, unknown>;
     expect(summary.project).toBe("web");
     expect(summary).toHaveProperty("cohorts");
