@@ -6,12 +6,15 @@
 import { readFileSync } from "node:fs";
 import type { EmailConfig, SlackConfig, SmsConfig, WebhookConfig } from "./alerts/channels.js";
 import type { Thresholds } from "./detect.js";
+import { isTimeZone } from "./time.js";
 
 export interface ProjectConfig {
   id: string;
   name: string;
   /** Public key the snippet sends with events. It can only write activity. */
   writeKey: string;
+  /** IANA time zone, such as `Europe/Berlin`, so days roll over at local midnight. Defaults to UTC. */
+  timezone?: string | undefined;
 }
 
 export interface Config {
@@ -71,7 +74,7 @@ export function parseConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env):
   for (const [i, p] of projects.entries()) {
     const where = `projects[${i}]`;
     if (!p || typeof p !== "object") throw new Error(`${where} must be an object.`);
-    const { id, name, writeKey } = p as Record<string, unknown>;
+    const { id, name, writeKey, timezone } = p as Record<string, unknown>;
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(id)) {
       throw new Error(`${where}.id must be lowercase letters, digits, - or _.`);
     }
@@ -81,13 +84,21 @@ export function parseConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env):
     ids.add(id);
     keys.add(writeKey);
     if (name !== undefined && typeof name !== "string") throw new Error(`${where}.name must be a string.`);
+    if (timezone !== undefined && (typeof timezone !== "string" || !isTimeZone(timezone))) {
+      throw new Error(`${where}.timezone must be an IANA time zone such as "America/New_York".`);
+    }
   }
   const schedule = { ...DEFAULTS.schedule, ...(c.schedule as object | undefined) };
   if (!Number.isInteger(schedule.hourUtc) || schedule.hourUtc < 0 || schedule.hourUtc > 23) {
     throw new Error("schedule.hourUtc must be an hour from 0 to 23.");
   }
   return {
-    projects: (projects as ProjectConfig[]).map((p) => ({ id: p.id, name: p.name ?? p.id, writeKey: p.writeKey })),
+    projects: (projects as ProjectConfig[]).map((p) => ({
+      id: p.id,
+      name: p.name ?? p.id,
+      writeKey: p.writeKey,
+      ...(p.timezone ? { timezone: p.timezone } : {}),
+    })),
     database: env.LAPSE_DATABASE || (typeof c.database === "string" ? c.database : DEFAULTS.database),
     publicUrl: typeof c.publicUrl === "string" ? c.publicUrl.replace(/\/$/, "") : undefined,
     adminToken: typeof c.adminToken === "string" && c.adminToken ? c.adminToken : undefined,

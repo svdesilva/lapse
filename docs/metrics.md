@@ -4,7 +4,9 @@ Everything lapse reports comes from one fact per user per day: were they active?
 
 ## Activity
 
-A user is **active** on a UTC day if lapse received at least one event for them that day. The browser snippet sends one event per signed-in user per day; the API accepts as many as you like and keeps one row. lapse does not know what users did, only that they showed up.
+A user is **active** on a day if lapse received at least one event for them that day. Days are UTC unless the project sets `timezone` to an IANA name such as `America/Lima`; then an event lands on its local date, days roll over at local midnight, and a DST change makes one day 23 or 25 hours long rather than splitting or merging days. The daily check still runs at `schedule.hourUtc` and covers the last complete local day.
+
+Days are stored as dates, so changing `timezone` applies to new events only; days already recorded keep the date they were given. `lapse import` takes dates as written in the CSV. The browser snippet sends one event per signed-in user per day; the API accepts as many as you like and keeps one row. lapse does not know what users did, only that they showed up.
 
 All checks cover the week ending **yesterday**, the last complete day.
 

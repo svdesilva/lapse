@@ -5,6 +5,7 @@
 ### Added
 - `lapse forget <user_id>` and `DELETE /v1/projects/:id/users/:userId` (admin) remove every row stored for a user, for deletion requests.
 - Filter the dashboard and `GET /v1/projects/:id/summary` by plan with `?plan=Pro`; the dashboard shows a plan switcher when a project has more than one plan.
+- Optional project `timezone` (IANA name) so days roll over at local midnight for ingest, the daily check, the dashboard and `lapse report`; DST changes give 23- or 25-hour days, never split ones. Without it, days stay UTC.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
 
 ## [0.1.0] - 2026-12-09

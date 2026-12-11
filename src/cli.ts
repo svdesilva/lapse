@@ -88,10 +88,11 @@ async function main(argv: string[]): Promise<number> {
       const config = loadConfig(values.config!);
       const project = pickProject(config, values.project);
       const store = new Store(config.database);
-      const day = today() - 1;
+      const cfg = config.projects.find((p) => p.id === project);
+      const day = today(Date.now(), cfg?.timezone) - 1;
       const a = store.activity(project, day - 140);
       const s = summarize(a, day);
-      const name = config.projects.find((p) => p.id === project)?.name ?? project;
+      const name = cfg?.name ?? project;
       process.stdout.write(toText({ project, name, day, findings: detect(a, day, config.thresholds), summary: s }));
       return 0;
     }
