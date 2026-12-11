@@ -11,7 +11,7 @@ import { Store } from "../src/store.js";
 const END = 20_000;
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const WEEKS = 6;
-const RULES: Rule[] = ["stickiness_drop", "users_gone_quiet", "new_user_retention_drop", "account_drop"];
+const RULES: Rule[] = ["stickiness_drop", "users_gone_quiet", "users_slipping", "new_user_retention_drop", "account_drop"];
 
 const falseAlarms = new Map<Rule, number>(RULES.map((r) => [r, 0]));
 const caught = new Map<Rule, number>(RULES.map((r) => [r, 0]));

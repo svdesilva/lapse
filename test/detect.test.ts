@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { detect } from "../src/detect.js";
+import { DEFAULT_THRESHOLDS, detect, usersSlipping } from "../src/detect.js";
 import { seed } from "../src/seed.js";
 import { Store } from "../src/store.js";
+import { activity, range } from "./helpers.js";
 
 const END = 20_000;
 
@@ -25,7 +26,7 @@ describe("detect on a product with a regression", () => {
   const rules = new Set(findings.map((f) => f.rule));
 
   it("fires every rule", () => {
-    expect(rules).toEqual(new Set(["stickiness_drop", "users_gone_quiet", "new_user_retention_drop", "account_drop"]));
+    expect(rules).toEqual(new Set(["stickiness_drop", "users_gone_quiet", "users_slipping", "new_user_retention_drop", "account_drop"]));
   });
 
   it("names the plan that fell furthest", () => {
@@ -44,6 +45,16 @@ describe("detect on a product with a regression", () => {
     expect(f.people![0]!.note).toMatch(/days a week, last seen/);
   });
 
+  it("lists regulars who are slipping, separately from those gone quiet", () => {
+    const slip = findings.find((x) => x.rule === "users_slipping")!;
+    const quiet = findings.find((x) => x.rule === "users_gone_quiet")!;
+    expect(slip.title).toMatch(/regular users are slipping$/);
+    expect(slip.detail).toMatch(/of them are on Pro/);
+    expect(slip.people![0]!.note).toMatch(/^\d of usual \d\.\d days/);
+    const quietIds = new Set(quiet.people!.map((p) => p.id));
+    expect(slip.people!.some((p) => quietIds.has(p.id))).toBe(false);
+  });
+
   it("puts the most severe and most general finding first", () => {
     expect(findings[0]!.rule).toBe("stickiness_drop");
     expect(findings[0]!.severity).toBe("critical");
@@ -59,5 +70,34 @@ describe("detect with little data", () => {
     const { a } = product({ incident: true });
     const tiny = a.subset((id) => id < "u_00040");
     expect(detect(tiny, END).filter((f) => f.rule === "stickiness_drop")).toEqual([]);
+  });
+});
+
+describe("usersSlipping", () => {
+  const END2 = 7 * 3000 + 6;
+  // Regulars on weekdays 0-3 of each week; `slippers` of them come once in the last week.
+  function product(slippers: number) {
+    const spec: Record<string, number[]> = {};
+    for (let i = 0; i < 40; i++) {
+      const days = range(END2 - 62, END2).filter((d) => d % 7 < 4);
+      spec[i < slippers ? `s${i}` : `u${i}`] = i < slippers ? [...days.filter((d) => d <= END2 - 7), END2 - 2] : days;
+    }
+    return activity(spec);
+  }
+
+  it("fires when many more regulars slip than usual", () => {
+    const [f] = usersSlipping(product(12), END2, DEFAULT_THRESHOLDS);
+    expect(f).toMatchObject({ rule: "users_slipping", key: "all", severity: "critical" });
+    expect(f!.title).toBe("12 regular users are slipping");
+    expect(f!.people).toHaveLength(10);
+  });
+
+  it("stays quiet below the minimum count", () => {
+    expect(usersSlipping(product(4), END2, DEFAULT_THRESHOLDS)).toEqual([]);
+  });
+
+  it("respects its thresholds", () => {
+    expect(usersSlipping(product(12), END2, { ...DEFAULT_THRESHOLDS, slipMinUsers: 13 })).toEqual([]);
+    expect(detect(product(12), END2, { slipZ: 99 }).some((f) => f.rule === "users_slipping")).toBe(false);
   });
 });
