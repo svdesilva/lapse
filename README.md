@@ -103,6 +103,7 @@ Configuration is one JSON file; any value starting with `$` is read from the env
 |---|---|---|
 | Stickiness fell | This week's stickiness is ≥ 3 points below the 8-week average **and** ≥ 2 standard deviations below it | needs ≥ 30 monthly actives |
 | Regular users went quiet | More users who came ≥ 2 days a week stopped entirely than usual: ≥ 1.5× the 4-week norm and ≥ 3.5 Poisson SDs above it | ≥ 5 users |
+| Regular users are slipping | More users than usual who came ≥ 3 days a week came at most half as often, without stopping: ≥ 1.5× the 4-week norm and ≥ 4 Poisson SDs above it | ≥ 5 users |
 | New users stopped returning | Week-1 retention of the latest full signup cohort is ≥ 8 points below the 4 before it, significant at z ≤ −2.5 | cohorts ≥ 20 |
 | An account pulled back | An account's weekly actives fell ≥ 40% against its 4-week average, by more than 2 Poisson SDs | ≥ 5 weekly actives |
 
@@ -116,6 +117,7 @@ Alerts are not repeated for 7 days unless a warning becomes critical. Every thre
 |---|---|---|
 | `stickiness_drop` | 0 of 120 (0.0%) | 20 of 20 |
 | `users_gone_quiet` | 2 of 120 (1.7%) | 20 of 20 |
+| `users_slipping` | 0 of 120 (0.0%) | 19 of 20 |
 | `new_user_retention_drop` | 1 of 120 (0.8%) | 14 of 20 |
 | `account_drop` | 2 of 120 (1.7%) | 20 of 20 |
 

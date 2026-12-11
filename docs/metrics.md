@@ -27,7 +27,9 @@ Each user who has been around for at least five weeks has a **habit**: the avera
 - **Gone quiet:** habit ≥ 2 days a week, recent = 0.
 - **Slipping:** habit ≥ 3 days a week, recent ≤ half the habit, but not zero.
 
-Some users go quiet every week (holidays, churn that would have happened anyway), so lapse compares this week's count with the average of the previous four weeks.
+Some users go quiet every week (holidays, churn that would have happened anyway), so lapse compares this week's count with the average of the previous four weeks. Both groups have their own alert (`users_gone_quiet` and `users_slipping`) with the same shape of test: at least a minimum count, at least `ratio` times the usual count, and at least `z` Poisson standard deviations above it.
+
+Slipping users are worth a separate alert because they are still showing up: a nudge, a fix or a call can still reach them, where gone-quiet users have already left.
 
 ## Accounts
 
@@ -46,5 +48,5 @@ Each rule asks two questions: is the change **big enough to matter** (a floor in
 Known limitations:
 
 - Weekly stickiness values overlap (each uses 28 days), so they are autocorrelated and the standard deviation is optimistic. The points floor guards against this.
-- Counts of quiet users are overdispersed relative to Poisson, which is why the default `quietZ` is 3.5 rather than 2.
+- Counts of quiet users are overdispersed relative to Poisson, which is why the default `quietZ` is 3.5 rather than 2. Slipping counts scatter more again (a user can slip and recover in alternate weeks), so the default `slipZ` is 4: at 3.5 the benchmark showed 2 false alarms in 120 healthy weeks, at 4 none, with the same detection.
 - Seasonality longer than a week (end of quarter, holidays) will trigger alerts. Raise thresholds or set `cooldownDays` around known breaks.

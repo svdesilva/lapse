@@ -5,6 +5,7 @@
 ### Added
 - `lapse forget <user_id>` and `DELETE /v1/projects/:id/users/:userId` (admin) remove every row stored for a user, for deletion requests.
 - Filter the dashboard and `GET /v1/projects/:id/summary` by plan with `?plan=Pro`; the dashboard shows a plan switcher when a project has more than one plan.
+- `users_slipping` alert: regular users (3+ days a week) who came at most half as often last week but have not stopped, with its own thresholds (`slipMinUsers` 5, `slipRatio` 1.5, `slipZ` 4), a benchmark row (0 of 120 false alarms, 19 of 20 caught) and a "Regular users who are slipping" dashboard section.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
 
 ## [0.1.0] - 2026-12-09

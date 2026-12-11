@@ -7,12 +7,13 @@
 
 The incident is a regression in the last 7 days: Pro-plan users show up 70% less often, two large accounts almost stop, and signups from three weeks ago got a worse onboarding that halves their early engagement.
 
-## Results (v0.1.0, default thresholds)
+## Results (default thresholds)
 
 | Rule | False alarms on healthy weeks | Caught when the incident is present |
 |---|---|---|
 | `stickiness_drop` | 0 of 120 (0.0%) | 20 of 20 |
 | `users_gone_quiet` | 2 of 120 (1.7%) | 20 of 20 |
+| `users_slipping` | 0 of 120 (0.0%) | 19 of 20 |
 | `new_user_retention_drop` | 1 of 120 (0.8%) | 14 of 20 |
 | `account_drop` | 2 of 120 (1.7%) | 20 of 20 |
 
