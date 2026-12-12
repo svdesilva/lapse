@@ -7,6 +7,7 @@
 - Filter the dashboard and `GET /v1/projects/:id/summary` by plan with `?plan=Pro`; the dashboard shows a plan switcher when a project has more than one plan.
 - Optional project `timezone` (IANA name) so days roll over at local midnight for ingest, the daily check, the dashboard and `lapse report`; DST changes give 23- or 25-hour days, never split ones. Without it, days stay UTC.
 - `users_slipping` alert: regular users (3+ days a week) who came at most half as often last week but have not stopped, with its own thresholds (`slipMinUsers` 5, `slipRatio` 1.5, `slipZ` 4), a benchmark row (0 of 120 false alarms, 19 of 20 caught) and a "Regular users who are slipping" dashboard section.
+- `quietPeriods` in the config (top level or per project): date ranges such as holidays or planned downtime. No alert fires for a week that touches one (`lapse check` says why; the digest still goes out), and those weeks and days are left out of every baseline. Benchmark: a holiday week alerts 0 of 20 products instead of 20 of 20, and a regression the week after is caught 20 of 20 times instead of 0. `detect()` takes the days as `{ quiet }`.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
 
 ## [0.1.0] - 2026-12-09

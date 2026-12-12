@@ -11,6 +11,7 @@
  */
 
 import type { Activity } from "./activity.js";
+import { overlapsQuiet } from "./quiet.js";
 
 export interface StickinessPoint {
   day: number;
@@ -101,15 +102,21 @@ export interface Habit {
 
 /**
  * Each established user's usual rhythm against their last week. A user is established
- * once they have been around for the whole four-week baseline.
+ * once they have been around for the whole four-week baseline. Days in `quiet` are left
+ * out of the baseline, and the habit is scaled to the days that remain.
  */
-export function habits(a: Activity, endDay: number): Habit[] {
+export function habits(a: Activity, endDay: number, quiet?: ReadonlySet<number>): Habit[] {
   const baseFrom = endDay - 34;
   const baseTo = endDay - 7;
+  let baseDays = 28;
+  if (quiet) for (let d = baseFrom; d <= baseTo; d++) if (quiet.has(d)) baseDays--;
   const out: Habit[] = [];
+  if (baseDays < 7) return out;
   for (const [userId, info] of a.users) {
     if (info.firstDay > baseFrom) continue;
-    const habit = a.daysActive(userId, baseFrom, baseTo) / 4;
+    let active = a.daysActive(userId, baseFrom, baseTo);
+    if (baseDays < 28) for (const d of a.byUser.get(userId) ?? []) if (d >= baseFrom && d <= baseTo && quiet!.has(d)) active--;
+    const habit = (active * 7) / baseDays;
     if (habit === 0) continue;
     out.push({
       userId,
@@ -133,6 +140,8 @@ export interface Drift {
 export interface DriftOptions {
   quietHabit?: number;
   slipHabit?: number;
+  /** Days left out of each user's baseline habit, such as holidays. */
+  quiet?: ReadonlySet<number>;
 }
 
 /** Regular users whose last week broke their pattern, most regular first. */
@@ -141,7 +150,7 @@ export function drift(a: Activity, endDay: number, opts: DriftOptions = {}): Dri
   const slipHabit = opts.slipHabit ?? 3;
   const goneQuiet: Habit[] = [];
   const slipping: Habit[] = [];
-  for (const h of habits(a, endDay)) {
+  for (const h of habits(a, endDay, opts.quiet)) {
     if (h.habit >= quietHabit && h.recent === 0) goneQuiet.push(h);
     else if (h.habit >= slipHabit && h.recent > 0 && h.recent <= h.habit / 2) slipping.push(h);
   }
@@ -160,9 +169,14 @@ export interface AccountHealth {
   seats: number;
 }
 
-/** Weekly active users per account against that account's previous four weeks. */
-export function accountHealth(a: Activity, endDay: number): AccountHealth[] {
-  const weeks = [0, 1, 2, 3, 4].map((k) => a.activeBetween(endDay - 6 - 7 * k, endDay - 7 * k));
+/**
+ * Weekly active users per account against that account's previous four weeks. Weeks
+ * that touch a day in `quiet` are left out of the baseline.
+ */
+export function accountHealth(a: Activity, endDay: number, quiet?: ReadonlySet<number>): AccountHealth[] {
+  const ks = [1, 2, 3, 4].filter((k) => !overlapsQuiet(quiet, endDay - 6 - 7 * k, endDay - 7 * k));
+  if (ks.length === 0) return [];
+  const weeks = [0, ...ks].map((k) => a.activeBetween(endDay - 6 - 7 * k, endDay - 7 * k));
   const members = new Map<string, string[]>();
   for (const [userId, info] of a.users) {
     if (!info.accountId) continue;
@@ -174,7 +188,7 @@ export function accountHealth(a: Activity, endDay: number): AccountHealth[] {
   for (const [accountId, users] of members) {
     const counts = weeks.map((set) => users.filter((u) => set.has(u)).length);
     const current = counts[0] ?? 0;
-    const baseline = (counts.slice(1).reduce((s, n) => s + n, 0)) / 4;
+    const baseline = counts.slice(1).reduce((s, n) => s + n, 0) / ks.length;
     if (baseline === 0) continue;
     out.push({ accountId, current, baseline, change: current / baseline - 1, seats: users.length });
   }

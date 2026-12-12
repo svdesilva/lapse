@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import type { EmailConfig, SlackConfig, SmsConfig, WebhookConfig } from "./alerts/channels.js";
 import type { Thresholds } from "./detect.js";
+import { parseQuietPeriods, type QuietPeriod } from "./quiet.js";
 import { isTimeZone } from "./time.js";
 
 export interface ProjectConfig {
@@ -15,6 +16,8 @@ export interface ProjectConfig {
   writeKey: string;
   /** IANA time zone, such as `Europe/Berlin`, so days roll over at local midnight. Defaults to UTC. */
   timezone?: string | undefined;
+  /** Holidays and planned downtime: no alerts, and left out of baselines. Includes the top-level periods. */
+  quietPeriods?: QuietPeriod[] | undefined;
 }
 
 export interface Config {
@@ -38,6 +41,8 @@ export interface Config {
     cooldownDays: number;
   };
   thresholds: Partial<Thresholds>;
+  /** Date ranges for every project, such as company holidays. Projects can add their own. */
+  quietPeriods: QuietPeriod[];
   channels: {
     slack?: SlackConfig;
     email?: EmailConfig;
@@ -74,7 +79,7 @@ export function parseConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env):
   for (const [i, p] of projects.entries()) {
     const where = `projects[${i}]`;
     if (!p || typeof p !== "object") throw new Error(`${where} must be an object.`);
-    const { id, name, writeKey, timezone } = p as Record<string, unknown>;
+    const { id, name, writeKey, timezone, quietPeriods } = p as Record<string, unknown>;
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(id)) {
       throw new Error(`${where}.id must be lowercase letters, digits, - or _.`);
     }
@@ -87,18 +92,24 @@ export function parseConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env):
     if (timezone !== undefined && (typeof timezone !== "string" || !isTimeZone(timezone))) {
       throw new Error(`${where}.timezone must be an IANA time zone such as "America/New_York".`);
     }
+    parseQuietPeriods(quietPeriods, `${where}.quietPeriods`);
   }
+  const globalQuiet = parseQuietPeriods(c.quietPeriods, "quietPeriods");
   const schedule = { ...DEFAULTS.schedule, ...(c.schedule as object | undefined) };
   if (!Number.isInteger(schedule.hourUtc) || schedule.hourUtc < 0 || schedule.hourUtc > 23) {
     throw new Error("schedule.hourUtc must be an hour from 0 to 23.");
   }
   return {
-    projects: (projects as ProjectConfig[]).map((p) => ({
-      id: p.id,
-      name: p.name ?? p.id,
-      writeKey: p.writeKey,
-      ...(p.timezone ? { timezone: p.timezone } : {}),
-    })),
+    projects: (projects as ProjectConfig[]).map((p, i) => {
+      const quiet = [...globalQuiet, ...parseQuietPeriods(p.quietPeriods, `projects[${i}].quietPeriods`)];
+      return {
+        id: p.id,
+        name: p.name ?? p.id,
+        writeKey: p.writeKey,
+        ...(p.timezone ? { timezone: p.timezone } : {}),
+        ...(quiet.length ? { quietPeriods: quiet } : {}),
+      };
+    }),
     database: env.LAPSE_DATABASE || (typeof c.database === "string" ? c.database : DEFAULTS.database),
     publicUrl: typeof c.publicUrl === "string" ? c.publicUrl.replace(/\/$/, "") : undefined,
     adminToken: typeof c.adminToken === "string" && c.adminToken ? c.adminToken : undefined,
@@ -107,6 +118,7 @@ export function parseConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env):
     schedule,
     ingestPerMinute: typeof c.ingestPerMinute === "number" && c.ingestPerMinute >= 0 ? c.ingestPerMinute : 600,
     thresholds: (c.thresholds as Partial<Thresholds> | undefined) ?? {},
+    quietPeriods: globalQuiet,
     channels: (c.channels as Config["channels"] | undefined) ?? {},
   };
 }

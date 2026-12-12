@@ -5,6 +5,7 @@
 
 import type { Activity } from "./activity.js";
 import { accountHealth, cohorts, drift, mean, stdev, stickinessAt, weeklyStickiness } from "./metrics.js";
+import { overlapsQuiet } from "./quiet.js";
 import { shortDay } from "./time.js";
 
 export type Rule = "stickiness_drop" | "users_gone_quiet" | "users_slipping" | "account_drop" | "new_user_retention_drop";
@@ -77,25 +78,37 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   cohortMinSize: 20,
 };
 
+export interface DetectOptions {
+  /**
+   * Days of expected low usage (see `quietPeriods` in the config). A week that touches
+   * one raises no alerts, and weeks that touch one are left out of every baseline.
+   */
+  quiet?: ReadonlySet<number>;
+}
+
 /** Run every rule for the week ending on `endDay`. Most severe first. */
-export function detect(a: Activity, endDay: number, overrides: Partial<Thresholds> = {}): Finding[] {
+export function detect(a: Activity, endDay: number, overrides: Partial<Thresholds> = {}, opts: DetectOptions = {}): Finding[] {
   const t = { ...DEFAULT_THRESHOLDS, ...overrides };
+  const q = opts.quiet;
+  if (overlapsQuiet(q, endDay - 6, endDay)) return [];
   const findings = [
-    ...stickinessDrop(a, endDay, t),
-    ...usersGoneQuiet(a, endDay, t),
-    ...usersSlipping(a, endDay, t),
-    ...newUserRetentionDrop(a, endDay, t),
-    ...accountDrops(a, endDay, t),
+    ...stickinessDrop(a, endDay, t, q),
+    ...usersGoneQuiet(a, endDay, t, q),
+    ...usersSlipping(a, endDay, t, q),
+    ...newUserRetentionDrop(a, endDay, t, q),
+    ...accountDrops(a, endDay, t, q),
   ];
   const order: Rule[] = ["stickiness_drop", "users_gone_quiet", "users_slipping", "new_user_retention_drop", "account_drop"];
   const rank = (f: Finding) => (f.severity === "critical" ? 0 : 10) + order.indexOf(f.rule);
   return findings.sort((x, y) => rank(x) - rank(y));
 }
 
-export function stickinessDrop(a: Activity, endDay: number, t: Thresholds): Finding[] {
+export function stickinessDrop(a: Activity, endDay: number, t: Thresholds, quiet?: ReadonlySet<number>): Finding[] {
   const now = stickinessAt(a, endDay);
   if (now.mau < t.minMau) return [];
-  const base = weeklyStickiness(a, endDay - 7, t.baselineWeeks).filter((p) => p.mau >= t.minMau);
+  const base = weeklyStickiness(a, endDay - 7, t.baselineWeeks).filter(
+    (p) => p.mau >= t.minMau && !overlapsQuiet(quiet, p.day - 6, p.day),
+  );
   if (base.length < 4) return [];
   const values = base.map((p) => p.stickiness);
   const m = mean(values);
@@ -143,9 +156,11 @@ function worstPlan(a: Activity, endDay: number, t: Thresholds) {
   return worst && worst.drop > 0 ? worst : undefined;
 }
 
-export function usersGoneQuiet(a: Activity, endDay: number, t: Thresholds): Finding[] {
-  const quiet = drift(a, endDay).goneQuiet;
-  const usual = mean([1, 2, 3, 4].map((k) => drift(a, endDay - 7 * k).goneQuiet.length));
+export function usersGoneQuiet(a: Activity, endDay: number, t: Thresholds, quietDays?: ReadonlySet<number>): Finding[] {
+  const ks = baselineWeeks(endDay, quietDays);
+  if (ks.length === 0) return [];
+  const quiet = drift(a, endDay, { quiet: quietDays }).goneQuiet;
+  const usual = mean(ks.map((k) => drift(a, endDay - 7 * k, { quiet: quietDays }).goneQuiet.length));
   const n = quiet.length;
   const z = (n - usual) / Math.sqrt(Math.max(usual, 1));
   if (n < t.quietMinUsers || n < usual * t.quietRatio || z < t.quietZ) return [];
@@ -186,9 +201,11 @@ export function usersGoneQuiet(a: Activity, endDay: number, t: Thresholds): Find
  * Regular users (3+ days a week) who still come but at most half as often. They are
  * the ones a nudge can still bring back, so this rule fires earlier than users_gone_quiet.
  */
-export function usersSlipping(a: Activity, endDay: number, t: Thresholds): Finding[] {
-  const slipping = drift(a, endDay).slipping;
-  const usual = mean([1, 2, 3, 4].map((k) => drift(a, endDay - 7 * k).slipping.length));
+export function usersSlipping(a: Activity, endDay: number, t: Thresholds, quiet?: ReadonlySet<number>): Finding[] {
+  const ks = baselineWeeks(endDay, quiet);
+  if (ks.length === 0) return [];
+  const slipping = drift(a, endDay, { quiet }).slipping;
+  const usual = mean(ks.map((k) => drift(a, endDay - 7 * k, { quiet }).slipping.length));
   const n = slipping.length;
   const z = (n - usual) / Math.sqrt(Math.max(usual, 1));
   if (n < t.slipMinUsers || n < usual * t.slipRatio || z < t.slipZ) return [];
@@ -219,11 +236,13 @@ export function usersSlipping(a: Activity, endDay: number, t: Thresholds): Findi
   ];
 }
 
-export function newUserRetentionDrop(a: Activity, endDay: number, t: Thresholds): Finding[] {
+export function newUserRetentionDrop(a: Activity, endDay: number, t: Thresholds, quiet?: ReadonlySet<number>): Finding[] {
   const all = cohorts(a, endDay, 8, 1).filter((c) => c.retention[0] !== null && c.retention[0] !== undefined);
   const latest = all.at(-1);
   if (!latest || latest.size < t.cohortMinSize) return [];
-  const before = all.slice(-5, -1).filter((c) => c.size >= t.cohortMinSize);
+  if (overlapsQuiet(quiet, latest.start + 7, latest.start + 19)) return [];
+  // A cohort's second week runs from 7 to 19 days after its first signup day.
+  const before = all.slice(-5, -1).filter((c) => c.size >= t.cohortMinSize && !overlapsQuiet(quiet, c.start + 7, c.start + 19));
   if (before.length < 2) return [];
   const now = latest.retention[0] ?? 0;
   const usual = mean(before.map((c) => c.retention[0] ?? 0));
@@ -250,8 +269,8 @@ export function newUserRetentionDrop(a: Activity, endDay: number, t: Thresholds)
   ];
 }
 
-export function accountDrops(a: Activity, endDay: number, t: Thresholds): Finding[] {
-  return accountHealth(a, endDay)
+export function accountDrops(a: Activity, endDay: number, t: Thresholds, quiet?: ReadonlySet<number>): Finding[] {
+  return accountHealth(a, endDay, quiet)
     // The last condition keeps small accounts' normal week-to-week wobble out: the fall
     // must exceed `accountZ` times the Poisson noise expected at that account's usual level.
     .filter(
@@ -270,6 +289,11 @@ export function accountDrops(a: Activity, endDay: number, t: Thresholds): Findin
         `Weekly active users at ${h.accountId} fell ${Math.round(-h.change * 100)}% ` +
         `against their four-week average, across ${h.seats} known ${h.seats === 1 ? "seat" : "seats"}.`,
     }));
+}
+
+/** Which of the four weeks before `endDay` can serve as a baseline: those clear of quiet days. */
+function baselineWeeks(endDay: number, quiet?: ReadonlySet<number>): number[] {
+  return [1, 2, 3, 4].filter((k) => !overlapsQuiet(quiet, endDay - 7 * k - 6, endDay - 7 * k));
 }
 
 function topShare(values: (string | undefined)[]): { value: string; count: number } | undefined {
