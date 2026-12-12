@@ -17,6 +17,8 @@ export interface SeedOptions {
   accounts?: number;
   seed?: number;
   incident?: boolean;
+  /** Days `[from, to]` when most users stay away, like a holiday. Everyone comes back after. */
+  holiday?: { from: number; to: number };
 }
 
 export interface SeedResult {
@@ -79,6 +81,7 @@ export function seed(opts: SeedOptions): SeedResult {
       if (age > 0 && age < 21) q = Math.min(1, q * (onboardedAfterChange ? 0.45 : 1.1));
       const wd = new Date(day * 86_400_000).getUTCDay();
       if (age > 0 && (wd === 0 || wd === 6)) q *= 0.45;
+      if (age > 0 && opts.holiday && day >= opts.holiday.from && day <= opts.holiday.to) q *= 0.15;
       if (opts.incident && day >= incidentStart) {
         if (account.plan === "Pro") q *= 0.3;
         if (incidentAccounts.includes(account.id)) q *= 0.08;

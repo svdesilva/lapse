@@ -4,6 +4,7 @@ import { type Channel, consoleChannel, email, type Fetch, slack, sms, webhook } 
 import type { Message } from "./alerts/message.js";
 import type { Config, ProjectConfig } from "./config.js";
 import { detect, type Finding } from "./detect.js";
+import { type QuietPeriod, quietDays, quietPeriodIn } from "./quiet.js";
 import type { Store } from "./store.js";
 import { summarize } from "./summary.js";
 import { today, weekday } from "./time.js";
@@ -25,6 +26,8 @@ export interface CheckResult {
   /** Findings actually sent after removing repeats. */
   sent: Finding[];
   digest: boolean;
+  /** Set when the week touches a quiet period, so no alerts were raised. */
+  quiet?: QuietPeriod;
   errors: { channel: string; error: string }[];
 }
 
@@ -46,12 +49,14 @@ export async function checkProject(
 ): Promise<CheckResult> {
   const endDay = today(opts.now, project.timezone) - 1;
   const activity = store.activity(project.id, endDay - 140);
-  const findings = detect(activity, endDay, config.thresholds);
+  const periods = project.quietPeriods ?? [];
+  const findings = detect(activity, endDay, config.thresholds, { quiet: quietDays(periods) });
+  const quiet = quietPeriodIn(periods, endDay - 6, endDay);
   const sent = findings.filter((f) => isNew(store, project.id, f, endDay, config.schedule.cooldownDays));
   const digest =
     opts.forceDigest === true ||
     (config.schedule.digestWeekday !== null && weekday(endDay + 1) === config.schedule.digestWeekday);
-  const result: CheckResult = { project: project.id, findings, sent, digest, errors: [] };
+  const result: CheckResult = { project: project.id, findings, sent, digest, errors: [], ...(quiet ? { quiet } : {}) };
   if (sent.length === 0 && !digest) return result;
 
   const message: Message = {
