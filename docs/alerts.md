@@ -9,6 +9,7 @@ Configure channels in `lapse.config.json`. Values that start with `$` come from 
   "adminToken": "$LAPSE_ADMIN_TOKEN",
   "schedule": { "hourUtc": 14, "digestWeekday": 1, "cooldownDays": 7 },
   "thresholds": { "stickinessDropPts": 3 },
+  "quietPeriods": [{ "from": "2026-12-24", "to": "2027-01-01", "reason": "Holidays" }],
   "ingestPerMinute": 600,
   "channels": {
     "slack":   { "webhookUrl": "$SLACK_WEBHOOK_URL" },
@@ -40,3 +41,12 @@ lapse POSTs JSON with `project`, `name`, `day`, `subject`, `headline`, `findings
 - Every day at `schedule.hourUtc`, lapse checks the week ending yesterday (in the project's `timezone`, UTC by default) and sends **new** findings. The same rule and key is not repeated for `cooldownDays` unless a warning becomes critical.
 - On `schedule.digestWeekday` (default Monday; `null` turns it off) the message also carries the weekly summary, even when there are no findings.
 - If one channel fails, the others still deliver and the failure is logged; the finding is recorded as sent so a broken webhook does not cause a daily flood elsewhere.
+
+## Quiet periods
+
+Holidays, planned downtime and launches you expect to dip usage would otherwise read as a regression, and then make the weeks after look normal by comparison. List them as `quietPeriods`, date ranges in the project's time zone (`from` and `to` inclusive, at most 62 days each). Top-level periods apply to every project; a project can add its own under `projects[].quietPeriods`.
+
+- **No alerts** for a week that touches a quiet period. `lapse check` says which period held them back. The weekly digest still goes out.
+- **Left out of baselines.** Weeks that touch a quiet period are skipped when later weeks are compared with "usual": the stickiness baseline, the usual count of users going quiet or slipping, each account's four-week average and the cohorts behind the retention rule. Quiet days are also left out of each user's habit, which is scaled to the days that remain.
+
+Users who stopped coming during a quiet period show up as gone quiet in the first week after it, so expect that rule to be a little more eager then. `npm run bench` measures the effect of a holiday week; see [accuracy](accuracy.md#quiet-periods).
