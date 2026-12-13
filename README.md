@@ -40,7 +40,7 @@ against 58% for the 4 cohorts before.
 Weekly active users at kestrel fell 94% against their four-week average, across 77 known seats.
 ```
 
-The same message goes to Slack as Block Kit, to email as HTML and text, and by SMS as one line with a link. All data above is synthetic.
+The same message goes to Slack as Block Kit, to Microsoft Teams as an Adaptive Card, to Discord as embeds, to email as HTML and text, and by SMS as one line with a link. All data above is synthetic.
 
 ## Try it in one minute
 
@@ -95,7 +95,7 @@ docker run -p 8787:8787 -v lapse-data:/data -v "$PWD/lapse.config.json:/app/laps
   -e LAPSE_ADMIN_TOKEN -e SLACK_WEBHOOK_URL lapse
 ```
 
-Configuration is one JSON file; any value starting with `$` is read from the environment. Days are UTC unless a project sets `"timezone": "America/New_York"` (any IANA name), so a day rolls over at your users' local midnight; see [docs/metrics.md](docs/metrics.md#activity). See [docs/alerts.md](docs/alerts.md) for Slack, email (Resend), SMS (Twilio) and webhook setup.
+Configuration is one JSON file; any value starting with `$` is read from the environment. Days are UTC unless a project sets `"timezone": "America/New_York"` (any IANA name), so a day rolls over at your users' local midnight; see [docs/metrics.md](docs/metrics.md#activity). See [docs/alerts.md](docs/alerts.md) for Slack, Microsoft Teams, Discord, email (Resend), SMS (Twilio) and webhook setup.
 
 ## What it watches
 

@@ -8,6 +8,7 @@
 - Optional project `timezone` (IANA name) so days roll over at local midnight for ingest, the daily check, the dashboard and `lapse report`; DST changes give 23- or 25-hour days, never split ones. Without it, days stay UTC.
 - `users_slipping` alert: regular users (3+ days a week) who came at most half as often last week but have not stopped, with its own thresholds (`slipMinUsers` 5, `slipRatio` 1.5, `slipZ` 4), a benchmark row (0 of 120 false alarms, 19 of 20 caught) and a "Regular users who are slipping" dashboard section.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
+- Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
 
 ## [0.1.0] - 2026-12-09
 
