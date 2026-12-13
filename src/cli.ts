@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { channelsFor, checkAll } from "./check.js";
+import { quietDays } from "./quiet.js";
 import { type Config, loadConfig, parseConfig } from "./config.js";
 import { detect } from "./detect.js";
 import { toText } from "./alerts/message.js";
@@ -68,7 +69,8 @@ async function main(argv: string[]): Promise<number> {
         forceDigest: values.digest,
       });
       for (const r of results) {
-        console.log(`${r.project}: ${r.findings.length} findings, ${r.sent.length} new${values["dry-run"] ? " (dry run, nothing sent)" : ""}`);
+        const held = r.quiet ? `, alerts held for quiet period ${r.quiet.from} to ${r.quiet.to}${r.quiet.reason ? ` (${r.quiet.reason})` : ""}` : "";
+        console.log(`${r.project}: ${r.findings.length} findings, ${r.sent.length} new${held}${values["dry-run"] ? " (dry run, nothing sent)" : ""}`);
         for (const f of values["dry-run"] ? r.findings : r.sent) console.log(`  [${f.severity}] ${f.title}`);
         for (const e of r.errors) console.error(`  ${e.channel} failed: ${e.error}`);
       }
@@ -93,7 +95,7 @@ async function main(argv: string[]): Promise<number> {
       const a = store.activity(project, day - 140);
       const s = summarize(a, day);
       const name = cfg?.name ?? project;
-      process.stdout.write(toText({ project, name, day, findings: detect(a, day, config.thresholds), summary: s }));
+      process.stdout.write(toText({ project, name, day, findings: detect(a, day, config.thresholds, { quiet: quietDays(cfg?.quietPeriods ?? []) }), summary: s }));
       return 0;
     }
     case "forget": {

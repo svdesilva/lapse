@@ -25,4 +25,16 @@ The incident is a regression in the last 7 days: Pro-plan users show up 70% less
 - The incident is large. Smaller regressions will be caught later or not at all, which is the intended trade: lapse is tuned to be trusted when it speaks.
 - The retention rule needs bigger cohorts. With ~70 signups a week, a 20-point drop is detected about two times in three.
 
+## Quiet periods
+
+The benchmark also gives the same 20 products a holiday week, the week before last, with usage at 15% of normal, and runs detection with and without that week listed in `quietPeriods`:
+
+| | Without `quietPeriods` | With the holiday as a quiet period |
+|---|---|---|
+| Products alerted during the holiday week | 20 of 20 | 0 of 20 |
+| Products alerted the healthy week after | 11 of 20 | 2 of 20 |
+| Incident the week after caught by `stickiness_drop` | 0 of 20 | 20 of 20 |
+
+Without it, every product alerts during the holiday, and the holiday then drags the baselines down so far that a real regression the week after goes unnoticed. The two alerts the week after with quiet periods are `users_gone_quiet`: people who stopped during the holiday and did not come back.
+
 When you change a threshold, run the benchmark before and after and paste both tables in the pull request.
