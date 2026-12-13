@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import type { EmailConfig, SlackConfig, SmsConfig, WebhookConfig } from "./alerts/channels.js";
+import type { DiscordConfig, EmailConfig, SlackConfig, SmsConfig, TeamsConfig, WebhookConfig } from "./alerts/channels.js";
 import type { Thresholds } from "./detect.js";
 import { parseQuietPeriods, type QuietPeriod } from "./quiet.js";
 import { isTimeZone } from "./time.js";
@@ -45,6 +45,8 @@ export interface Config {
   quietPeriods: QuietPeriod[];
   channels: {
     slack?: SlackConfig;
+    teams?: TeamsConfig;
+    discord?: DiscordConfig;
     email?: EmailConfig;
     sms?: SmsConfig;
     webhook?: WebhookConfig;

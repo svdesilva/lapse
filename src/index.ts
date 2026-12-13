@@ -7,7 +7,7 @@ export { createApp, listen, parseEvent } from "./server.js";
 export { checkAll, checkProject, channelsFor, type CheckResult } from "./check.js";
 export { loadConfig, parseConfig, type Config, type ProjectConfig } from "./config.js";
 export * from "./alerts/channels.js";
-export { toText, toSlack, toSms, toEmailHtml, subject, type Message } from "./alerts/message.js";
+export { toText, toSlack, toTeams, toDiscord, toSms, toEmailHtml, subject, type Message } from "./alerts/message.js";
 export { overlapsQuiet, parseQuietPeriods, quietDays, quietPeriodIn, type QuietPeriod } from "./quiet.js";
 export { seed, mulberry32 } from "./seed.js";
 export { dayOf, isoDay, isTimeZone, parseDay, today } from "./time.js";

@@ -13,6 +13,8 @@ Configure channels in `lapse.config.json`. Values that start with `$` come from 
   "ingestPerMinute": 600,
   "channels": {
     "slack":   { "webhookUrl": "$SLACK_WEBHOOK_URL" },
+    "teams":   { "webhookUrl": "$TEAMS_WEBHOOK_URL" },
+    "discord": { "webhookUrl": "$DISCORD_WEBHOOK_URL", "username": "lapse" },
     "email":   { "apiKey": "$RESEND_API_KEY", "from": "lapse <alerts@example.com>", "to": ["you@example.com"] },
     "sms":     { "accountSid": "$TWILIO_ACCOUNT_SID", "authToken": "$TWILIO_AUTH_TOKEN", "from": "+15550001111", "to": ["+15552223333"] },
     "webhook": { "url": "https://example.com/hooks/lapse", "secret": "$LAPSE_WEBHOOK_SECRET" }
@@ -24,6 +26,14 @@ Configure channels in `lapse.config.json`. Values that start with `$` come from 
 
 Create an app at api.slack.com/apps, turn on **Incoming Webhooks**, add one to the channel you want, and put the URL in `SLACK_WEBHOOK_URL`. Messages use Block Kit with the top five people per finding and a link to the dashboard.
 
+## Microsoft Teams
+
+In the Teams channel, open **Workflows** and add the template **Post to a channel when a webhook request is received**, then put the URL it gives you in `TEAMS_WEBHOOK_URL`. lapse posts an [Adaptive Card](https://adaptivecards.io) (version 1.4): the subject, one block per finding coloured by severity, the top five people as a fact list, and an **Open the dashboard** button when `publicUrl` is set.
+
+## Discord
+
+In **Server Settings → Integrations → Webhooks**, create a webhook for the channel and put its URL in `DISCORD_WEBHOOK_URL`. `username` is optional and overrides the webhook's display name. lapse posts one embed per finding (red for critical, amber for warnings) with the top five people and a link to the dashboard, never pings anyone (`allowed_mentions` is empty), and stays within Discord's limits of 10 embeds and 6000 characters, noting in the footer how many findings were left out.
+
 ## Email
 
 lapse sends through [Resend](https://resend.com)'s HTTP API, so there is no SMTP server to run. Verify a sending domain there, create an API key and set `RESEND_API_KEY`. Each message carries an HTML and a plain-text part.
@@ -34,7 +44,7 @@ lapse sends through Twilio's Messages API. By default it only texts when at leas
 
 ## Webhook
 
-lapse POSTs JSON with `project`, `name`, `day`, `subject`, `headline`, `findings` and `url`, with `Authorization: Bearer <secret>` when `secret` is set. Use it for PagerDuty, Discord, Teams or your own automation.
+lapse POSTs JSON with `project`, `name`, `day`, `subject`, `headline`, `findings` and `url`, with `Authorization: Bearer <secret>` when `secret` is set. Use it for PagerDuty or your own automation; Teams and Discord have their own presets above.
 
 ## When messages go out
 
