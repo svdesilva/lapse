@@ -1,6 +1,6 @@
 /** The daily job: detect, drop repeats, send, remember. */
 
-import { type Channel, consoleChannel, email, type Fetch, slack, sms, webhook } from "./alerts/channels.js";
+import { type Channel, consoleChannel, discord, email, type Fetch, slack, sms, teams, webhook } from "./alerts/channels.js";
 import type { Message } from "./alerts/message.js";
 import type { Config, ProjectConfig } from "./config.js";
 import { detect, type Finding } from "./detect.js";
@@ -12,6 +12,8 @@ export function channelsFor(config: Config, f: Fetch = fetch): Channel[] {
   const c = config.channels;
   const out: Channel[] = [];
   if (c.slack) out.push(slack(c.slack, f));
+  if (c.teams) out.push(teams(c.teams, f));
+  if (c.discord) out.push(discord(c.discord, f));
   if (c.email) out.push(email(c.email, f));
   if (c.sms) out.push(sms(c.sms, f));
   if (c.webhook) out.push(webhook(c.webhook, f));

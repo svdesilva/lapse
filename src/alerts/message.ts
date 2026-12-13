@@ -74,6 +74,95 @@ export function toSlack(m: Message): { text: string; blocks: unknown[] } {
   return { text: subject(m), blocks };
 }
 
+/** Microsoft Teams: an Adaptive Card (schema 1.4) wrapped in a Workflows webhook message. */
+export function toTeams(m: Message): { type: "message"; attachments: unknown[] } {
+  const body: unknown[] = [
+    { type: "TextBlock", text: subject(m), weight: "Bolder", size: "Medium", wrap: true },
+  ];
+  if (m.summary) body.push(textBlock(`${m.summary.headline} ${m.summary.change}`));
+  for (const f of m.findings) {
+    const items: unknown[] = [
+      {
+        type: "TextBlock",
+        text: `${f.severity === "critical" ? "Critical" : "Warning"}: ${f.title}`,
+        weight: "Bolder",
+        color: f.severity === "critical" ? "Attention" : "Warning",
+        wrap: true,
+      },
+      textBlock(f.detail),
+    ];
+    if (f.people?.length) {
+      items.push({ type: "FactSet", facts: f.people.slice(0, 5).map((p) => ({ title: p.id, value: p.note })) });
+    }
+    body.push({ type: "Container", separator: true, spacing: "Medium", items });
+  }
+  if (m.summary && m.findings.length === 0) body.push(textBlock(digestLines(m.summary).map((l) => `- ${l}`).join("\n")));
+  body.push({ type: "TextBlock", text: `lapse · ${isoDay(m.day)}`, isSubtle: true, size: "Small", wrap: true });
+  const content: Record<string, unknown> = {
+    $schema: "http://adaptivecards.io/schemas/adaptive-card.json",
+    type: "AdaptiveCard",
+    version: "1.4",
+    body,
+  };
+  if (m.url) content.actions = [{ type: "Action.OpenUrl", title: "Open the dashboard", url: m.url }];
+  return {
+    type: "message",
+    attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null, content }],
+  };
+}
+
+/** Discord: one embed per finding (red for critical, amber for warnings), within Discord's limits. */
+export function toDiscord(m: Message): { content: string; embeds: unknown[]; allowed_mentions: { parse: string[] } } {
+  const embeds: Record<string, unknown>[] = [];
+  const link = m.url ? { url: m.url } : {};
+  if (m.summary) {
+    const lines = [`${m.summary.headline} ${m.summary.change}`];
+    if (m.findings.length === 0) lines.push("", ...digestLines(m.summary).map((l) => `- ${l}`));
+    embeds.push({ title: clip(`${m.name}: weekly stickiness digest`, 256), description: clip(lines.join("\n"), 4096), color: DISCORD_NEUTRAL, ...link });
+  }
+  for (const f of m.findings) {
+    let description = escapeDiscord(f.detail);
+    if (f.people?.length) {
+      description += "\n" + f.people.slice(0, 5).map((p) => `- \`${p.id.replace(/`/g, "'")}\` ${escapeDiscord(p.note)}`).join("\n");
+    }
+    embeds.push({
+      title: clip(f.title, 256),
+      description: clip(description, 4096),
+      color: f.severity === "critical" ? DISCORD_CRITICAL : DISCORD_WARN,
+      ...link,
+    });
+  }
+  // Discord takes at most 10 embeds and 6000 characters across them; say how many were left out.
+  let kept = embeds.slice(0, 10);
+  while (kept.length > 1 && embedChars(kept) > 5800) kept = kept.slice(0, -1);
+  const dropped = embeds.length - kept.length;
+  const last = kept[kept.length - 1];
+  if (last) last.footer = { text: `lapse · ${isoDay(m.day)}${dropped ? ` · ${dropped} more not shown` : ""}` };
+  return { content: clip(subject(m), 2000), embeds: kept, allowed_mentions: { parse: [] } };
+}
+
+const DISCORD_CRITICAL = 0xb3261e;
+const DISCORD_WARN = 0xe8a317;
+const DISCORD_NEUTRAL = 0x2f7d6d;
+
+function embedChars(embeds: Record<string, unknown>[]): number {
+  let n = 0;
+  for (const e of embeds) n += String(e.title ?? "").length + String(e.description ?? "").length + 80;
+  return n;
+}
+
+function textBlock(text: string) {
+  return { type: "TextBlock", text, wrap: true };
+}
+
+function clip(s: string, max: number): string {
+  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
+}
+
+function escapeDiscord(s: string): string {
+  return s.replace(/([\\*_~`|>])/g, "\\$1");
+}
+
 /** A small, self-contained HTML email. */
 export function toEmailHtml(m: Message): string {
   const parts: string[] = [];

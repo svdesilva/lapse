@@ -3,7 +3,7 @@
  * an injectable `fetch`, so tests never touch the network.
  */
 
-import { type Message, subject, toEmailHtml, toSlack, toSms, toText } from "./message.js";
+import { type Message, subject, toDiscord, toEmailHtml, toSlack, toSms, toTeams, toText } from "./message.js";
 
 export type Fetch = typeof fetch;
 
@@ -14,6 +14,18 @@ export interface Channel {
 
 export interface SlackConfig {
   webhookUrl: string;
+}
+
+export interface TeamsConfig {
+  /** Workflows webhook URL from the Teams channel ("Post to a channel when a webhook request is received"). */
+  webhookUrl: string;
+}
+
+export interface DiscordConfig {
+  /** Channel webhook URL from Server Settings → Integrations → Webhooks. */
+  webhookUrl: string;
+  /** Overrides the webhook's display name. */
+  username?: string;
 }
 
 export interface EmailConfig {
@@ -44,6 +56,25 @@ export function slack(cfg: SlackConfig, f: Fetch = fetch): Channel {
     name: "slack",
     async send(m) {
       await post(f, cfg.webhookUrl, { "content-type": "application/json" }, JSON.stringify(toSlack(m)));
+    },
+  };
+}
+
+export function teams(cfg: TeamsConfig, f: Fetch = fetch): Channel {
+  return {
+    name: "teams",
+    async send(m) {
+      await post(f, cfg.webhookUrl, { "content-type": "application/json" }, JSON.stringify(toTeams(m)));
+    },
+  };
+}
+
+export function discord(cfg: DiscordConfig, f: Fetch = fetch): Channel {
+  return {
+    name: "discord",
+    async send(m) {
+      const payload = { ...toDiscord(m), ...(cfg.username ? { username: cfg.username } : {}) };
+      await post(f, cfg.webhookUrl, { "content-type": "application/json" }, JSON.stringify(payload));
     },
   };
 }
