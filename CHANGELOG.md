@@ -10,6 +10,7 @@
 - `quietPeriods` in the config (top level or per project): date ranges such as holidays or planned downtime. No alert fires for a week that touches one (`lapse check` says why; the digest still goes out), and those weeks and days are left out of every baseline. Benchmark: a holiday week alerts 0 of 20 products instead of 20 of 20, and a regression the week after is caught 20 of 20 times instead of 0. `detect()` takes the days as `{ quiet }`.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
+- Optional `feature` on events (`lapse.push(["feature", name])` in the browser, `{ feature }` in the client): per-feature reach (share of monthly actives) and stickiness in the summary API (`features`) and a "Which features people use" dashboard section. Stored as one row per user per feature per day; `forget` removes these rows too.
 
 ## [0.1.0] - 2026-12-09
 

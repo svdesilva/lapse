@@ -195,6 +195,34 @@ export function accountHealth(a: Activity, endDay: number, quiet?: ReadonlySet<n
   return out.sort((x, y) => x.change - y.change || y.baseline - x.baseline);
 }
 
+export interface FeatureUsage {
+  feature: string;
+  /** Users who used the feature in the 28 days ending on the day. */
+  users: number;
+  /** users / MAU: the share of this month's active users who used it. */
+  reach: number;
+  /** Average daily users of the feature over the last 7 days. */
+  avgDau: number;
+  /** avgDau / users: on a typical day, the share of the feature's monthly users who used it. */
+  stickiness: number;
+}
+
+/** Reach and stickiness per feature for the windows ending on `day`, widest reach first. */
+export function featureUsage(a: Activity, day: number): FeatureUsage[] {
+  const mau = a.activeBetween(day - 27, day).size;
+  const out: FeatureUsage[] = [];
+  for (const [feature, days] of a.features) {
+    const monthly = new Set<string>();
+    for (let d = day - 27; d <= day; d++) for (const u of days.get(d) ?? []) monthly.add(u);
+    if (monthly.size === 0) continue;
+    let dauSum = 0;
+    for (let d = day - 6; d <= day; d++) dauSum += days.get(d)?.size ?? 0;
+    const avgDau = dauSum / 7;
+    out.push({ feature, users: monthly.size, reach: mau === 0 ? 0 : monthly.size / mau, avgDau, stickiness: avgDau / monthly.size });
+  }
+  return out.sort((x, y) => y.users - x.users || x.feature.localeCompare(y.feature));
+}
+
 /** Users seen for the first time in `[from, to]`. */
 export function newUsers(a: Activity, from: number, to: number): number {
   let n = 0;

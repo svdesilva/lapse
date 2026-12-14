@@ -75,6 +75,8 @@ await lapse.active("user_123", { account: "acme", plan: "Pro" });
 
 Or plain HTTP: `POST /v1/track` with `Authorization: Bearer <write key>` and `{"events": [{"userId": "user_123", "accountId": "acme", "plan": "Pro"}]}`.
 
+To see which features people actually use, name the feature: `lapse.push(["feature", "export"])` in the browser (once per feature per day), `lapse.active("user_123", { feature: "export" })` from a backend, or `"feature": "export"` on an event. Each one also counts as an active day. The dashboard then shows each feature's **reach** (share of this month's active users who used it) and **stickiness**; see [docs/metrics.md](docs/metrics.md#features).
+
 Already have history in a warehouse? Export `user_id,date,account_id,plan` and run `lapse import activity.csv`; alerts work from the first day.
 
 ## Run it
@@ -125,7 +127,7 @@ Alerts are not repeated for 7 days unless a warning becomes critical. Every thre
 
 ## What lapse stores
 
-For each user: an id you choose, the days they were active, and optionally an account and a plan. Nothing else. No page views, no properties, no IP addresses, no cookies set by lapse. Use an opaque id if you would rather not store emails. To honour a deletion request, run `lapse forget <user_id>` or call `DELETE /v1/projects/<project>/users/<user_id>` with the admin token; every row for that user is removed.
+For each user: an id you choose, the days they were active, and optionally an account, a plan and the names of features used on each day. Nothing else. No page views, no properties, no IP addresses, no cookies set by lapse. Use an opaque id if you would rather not store emails. To honour a deletion request, run `lapse forget <user_id>` or call `DELETE /v1/projects/<project>/users/<user_id>` with the admin token; every row for that user is removed.
 
 ## Not in scope
 
