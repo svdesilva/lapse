@@ -11,9 +11,9 @@
     return new Date().toISOString().slice(0, 10);
   }
 
-  function send() {
+  function send(feature) {
     if (!user || !key) return;
-    var mark = "lapse:" + key + ":" + user + ":" + (traits.account || "") + ":" + (traits.plan || "");
+    var mark = "lapse:" + key + ":" + user + ":" + (traits.account || "") + ":" + (traits.plan || "") + (feature ? ":f:" + feature : "");
     try {
       if (localStorage.getItem(mark) === utcToday()) return;
       localStorage.setItem(mark, utcToday());
@@ -22,7 +22,7 @@
     }
     var body = JSON.stringify({
       key: key,
-      events: [{ userId: user, accountId: traits.account || undefined, plan: traits.plan || undefined }],
+      events: [{ userId: user, accountId: traits.account || undefined, plan: traits.plan || undefined, feature: feature || undefined }],
     });
     var url = host + "/v1/track";
     if (navigator.sendBeacon && navigator.sendBeacon(url, body)) return;
@@ -34,6 +34,9 @@
       user = id == null ? null : String(id);
       traits = t || {};
       send();
+    },
+    feature: function (name) {
+      if (name) send(String(name));
     },
     reset: function () {
       user = null;

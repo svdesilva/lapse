@@ -1,6 +1,7 @@
 /**
  * Storage on Node's built-in SQLite. One row per user per active day, one row per
- * user for traits, one row per alert sent. No raw event log is kept.
+ * user for traits, one row per user per feature per active day (when events name a
+ * feature), one row per alert sent. No raw event log is kept.
  */
 
 import { DatabaseSync } from "node:sqlite";
@@ -12,6 +13,8 @@ export interface TrackInput {
   day: number;
   accountId?: string | undefined;
   plan?: string | undefined;
+  /** The feature the user used, for per-feature reach and stickiness. */
+  feature?: string | undefined;
 }
 
 export interface SentAlert {
@@ -40,6 +43,14 @@ CREATE TABLE IF NOT EXISTS users (
   account_id TEXT,
   plan       TEXT,
   PRIMARY KEY (project, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS feature_days (
+  project TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  feature TEXT NOT NULL,
+  day     INTEGER NOT NULL,
+  PRIMARY KEY (project, feature, day, user_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS alerts (
@@ -77,11 +88,15 @@ export class Store {
          account_id = coalesce(excluded.account_id, account_id),
          plan       = coalesce(excluded.plan, plan)`,
     );
+    const feature = this.db.prepare(
+      `INSERT INTO feature_days (project, user_id, feature, day) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    );
     this.db.exec("BEGIN");
     try {
       for (const i of inputs) {
         day.run(project, i.userId, i.day);
         user.run(project, i.userId, i.day, i.accountId ?? null, i.plan ?? null);
+        if (i.feature) feature.run(project, i.userId, i.feature, i.day);
       }
       this.db.exec("COMMIT");
     } catch (err) {
@@ -103,17 +118,22 @@ export class Store {
     for (const row of users) {
       a.setTraits(row.user_id, { firstDay: row.first_day, accountId: row.account_id, plan: row.plan });
     }
+    const features = this.db
+      .prepare("SELECT user_id, feature, day FROM feature_days WHERE project = ? AND day >= ?")
+      .all(project, fromDay) as { user_id: string; feature: string; day: number }[];
+    for (const row of features) a.addFeature(row.user_id, row.feature, row.day);
     return a;
   }
 
-  /** Remove every row for one user: active days, traits. Returns how many rows went. */
-  forget(project: string, userId: string): { days: number; users: number } {
+  /** Remove every row for one user: active days, feature days, traits. Returns how many rows went. */
+  forget(project: string, userId: string): { days: number; users: number; features: number } {
     this.db.exec("BEGIN");
     try {
       const days = this.db.prepare("DELETE FROM user_days WHERE project = ? AND user_id = ?").run(project, userId);
       const users = this.db.prepare("DELETE FROM users WHERE project = ? AND user_id = ?").run(project, userId);
+      const features = this.db.prepare("DELETE FROM feature_days WHERE project = ? AND user_id = ?").run(project, userId);
       this.db.exec("COMMIT");
-      return { days: Number(days.changes), users: Number(users.changes) };
+      return { days: Number(days.changes), users: Number(users.changes), features: Number(features.changes) };
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
