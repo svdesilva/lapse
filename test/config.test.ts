@@ -16,6 +16,12 @@ describe("parseConfig", () => {
     expect(() => parseConfig({ projects: [project], adminToken: "$NOPE" }, {})).toThrow("config.adminToken refers to $NOPE");
   });
 
+  it("listens on PORT when LAPSE_PORT is not set, as hosts expect", () => {
+    expect(parseConfig({ projects: [project], port: 9000 }, {}).port).toBe(9000);
+    expect(parseConfig({ projects: [project], port: 9000 }, { PORT: "10000" }).port).toBe(10000);
+    expect(parseConfig({ projects: [project] }, { PORT: "10000", LAPSE_PORT: "8787" }).port).toBe(8787);
+  });
+
   it("rejects bad projects", () => {
     expect(() => parseConfig({ projects: [] })).toThrow(/at least one project/);
     expect(() => parseConfig({ projects: [{ ...project, id: "Bad Id" }] })).toThrow(/lowercase/);
