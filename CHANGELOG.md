@@ -10,6 +10,7 @@
 - `quietPeriods` in the config (top level or per project): date ranges such as holidays or planned downtime. No alert fires for a week that touches one (`lapse check` says why; the digest still goes out), and those weeks and days are left out of every baseline. Benchmark: a holiday week alerts 0 of 20 products instead of 20 of 20, and a regression the week after is caught 20 of 20 times instead of 0. `detect()` takes the days as `{ quiet }`.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
+- Dashboard retention curve: the average share of signups active in each week after joining (pooled across earlier cohorts, weighted by size), with the newest cohort that has a finished first week drawn over it. The summary API returns it as `retentionCurve`, and `retentionCurve()` is exported.
 
 ## [0.1.0] - 2026-12-09
 

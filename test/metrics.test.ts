@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountHealth, cohorts, drift, habits, newUsers, stickinessAt, weeklyStickiness } from "../src/metrics.js";
+import { accountHealth, type Cohort, cohorts, drift, habits, newUsers, retentionCurve, stickinessAt, weeklyStickiness } from "../src/metrics.js";
 import { activity, range } from "./helpers.js";
 
 const END = 1000;
@@ -44,6 +44,51 @@ describe("cohorts", () => {
 
   it("counts new users in a range", () => {
     expect(newUsers(activity({ a: [END - 10], b: [END - 2, END] }), END - 6, END)).toBe(1);
+  });
+});
+
+describe("retentionCurve", () => {
+  const c = (start: number, size: number, retention: (number | null)[]): Cohort => ({ start, size, retention });
+
+  it("pools earlier cohorts by size and keeps the newest measurable one apart", () => {
+    const curve = retentionCurve([
+      c(1, 100, [0.5, 0.4, 0.3]),
+      c(8, 300, [0.3, 0.2, null]),
+      c(15, 50, [0.1, null, null]), // newest with a finished week 1
+      c(22, 80, [null, null, null]), // too new to measure
+    ]);
+    expect(curve.average[0]).toBe(1);
+    expect(curve.average[1]).toBeCloseTo((0.5 * 100 + 0.3 * 300) / 400);
+    expect(curve.average[2]).toBeCloseTo((0.4 * 100 + 0.2 * 300) / 400);
+    expect(curve.average[3]).toBeCloseTo(0.3); // only the oldest has finished week 3
+    expect(curve.pooled.map((p) => p.cohorts)).toEqual([2, 2, 2, 1]);
+    expect(curve.pooled[3]!.users).toBe(100);
+    expect(curve.latest).toEqual({ start: 15, size: 50, retention: [1, 0.1, null, null] });
+  });
+
+  it("skips empty cohorts and has no average without an earlier cohort", () => {
+    expect(retentionCurve([c(1, 0, [null]), c(8, 20, [0.4])])).toEqual({
+      average: [null, null],
+      pooled: [
+        { cohorts: 0, users: 0 },
+        { cohorts: 0, users: 0 },
+      ],
+      latest: { start: 8, size: 20, retention: [1, 0.4] },
+    });
+    expect(retentionCurve([c(1, 20, [null])]).latest).toBeUndefined();
+    expect(retentionCurve([]).average).toEqual([null]);
+  });
+
+  it("works on real cohorts", () => {
+    const a = activity({
+      old1: [END - 55, END - 48], // oldest of 8 cohorts, back in week 1
+      old2: [END - 54],
+      newer: [END - 20, END - 13], // newest cohort with a finished week 1
+    });
+    const curve = retentionCurve(cohorts(a, END, 8, 6));
+    expect(curve.latest?.size).toBe(1);
+    expect(curve.latest?.retention[1]).toBe(1);
+    expect(curve.average[1]).toBeCloseTo(0.5);
   });
 });
 
