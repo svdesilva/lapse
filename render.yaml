@@ -1,0 +1,27 @@
+# Render Blueprint: see docs/deploy/render.md.
+services:
+  - type: web
+    name: lapse
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    # Persistent disks need a paid instance type; SQLite needs a disk.
+    plan: starter
+    numInstances: 1
+    healthCheckPath: /healthz
+    disk:
+      name: lapse-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8787"
+      - key: LAPSE_PROJECT_ID
+        value: app
+      - key: LAPSE_WRITE_KEY
+        generateValue: true
+      - key: LAPSE_ADMIN_TOKEN
+        generateValue: true
+      - key: LAPSE_PUBLIC_URL
+        sync: false
+      - key: SLACK_WEBHOOK_URL
+        sync: false

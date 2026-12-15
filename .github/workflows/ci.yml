@@ -44,3 +44,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t lapse .
+      - name: Run the image as Fly.io, Render and Railway do
+        run: IMAGE=lapse scripts/deploy-smoke.sh
