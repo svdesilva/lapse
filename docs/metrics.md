@@ -43,6 +43,8 @@ Users are grouped by the week they first appeared. **Week-k retention** is the s
 
 The alert compares week-1 retention of the latest complete cohort with the previous four, using a two-proportion z-test against the pooled earlier cohorts.
 
+The dashboard draws the **average retention curve**: for each week k, the share of earlier signups active in week k, pooled across every cohort that has finished that week and weighted by cohort size, starting from 100% at signup. The newest cohort with a finished week 1 is drawn over it and left out of the average, so you can see at a glance whether the latest signups are holding up. Later points pool fewer cohorts (week 6 often only one), so read the tail with care. `GET /v1/projects/:id/summary` returns the same numbers as `retentionCurve`.
+
 ## Why these statistics
 
 Each rule asks two questions: is the change **big enough to matter** (a floor in points or users) and is it **unusual for this product** (a standard-deviation or significance test against its own history)? Both must be true. The first stops alerts on statistically real but trivial shifts in large products; the second stops alerts on noise in small ones.
