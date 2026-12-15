@@ -10,6 +10,11 @@
 - `quietPeriods` in the config (top level or per project): date ranges such as holidays or planned downtime. No alert fires for a week that touches one (`lapse check` says why; the digest still goes out), and those weeks and days are left out of every baseline. Benchmark: a holiday week alerts 0 of 20 products instead of 20 of 20, and a regression the week after is caught 20 of 20 times instead of 0. `detect()` takes the days as `{ quiet }`.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
+- Deploy guides and config files for Fly.io (`fly.toml`), Render (`render.yaml`) and Railway (`railway.json`) in `docs/deploy/`. The Docker image now ships a default config, `deploy/lapse.config.json`, that reads the project, keys, public URL and Slack webhook from environment variables, so a host needs no mounted file. `scripts/deploy-smoke.sh` runs the image as each host does and CI runs it.
+
+### Changed
+- lapse listens on `PORT` when `LAPSE_PORT` is not set, as Render and Railway expect.
+- The Docker image starts as root only to make a root-owned `/data` volume (as Fly.io, Render and Railway mount them) writable, then runs lapse as `node`. Before, lapse could not open its database on those volumes.
 
 ## [0.1.0] - 2026-12-09
 

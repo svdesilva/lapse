@@ -95,6 +95,10 @@ docker run -p 8787:8787 -v lapse-data:/data -v "$PWD/lapse.config.json:/app/laps
   -e LAPSE_ADMIN_TOKEN -e SLACK_WEBHOOK_URL lapse
 ```
 
+### Deploy to a host
+
+One-page guides, with config files at the repository root: [Fly.io](docs/deploy/fly.md) (`fly.toml`), [Render](docs/deploy/render.md) (`render.yaml`) and [Railway](docs/deploy/railway.md) (`railway.json`). Without a mounted config file, the image uses [`deploy/lapse.config.json`](deploy/lapse.config.json), which reads `LAPSE_PROJECT_ID`, `LAPSE_WRITE_KEY`, `LAPSE_ADMIN_TOKEN`, `LAPSE_PUBLIC_URL` and `SLACK_WEBHOOK_URL` from the environment and keeps the database in `/data`. lapse listens on `LAPSE_PORT`, else `PORT`, else the config's `port`. `scripts/deploy-smoke.sh` runs the image the way each host does (its port, a root-owned volume, a restart) and CI runs it on every change.
+
 Configuration is one JSON file; any value starting with `$` is read from the environment. Days are UTC unless a project sets `"timezone": "America/New_York"` (any IANA name), so a day rolls over at your users' local midnight; see [docs/metrics.md](docs/metrics.md#activity). See [docs/alerts.md](docs/alerts.md) for Slack, Microsoft Teams, Discord, email (Resend), SMS (Twilio) and webhook setup. For holidays and planned downtime, add `"quietPeriods": [{ "from": "2026-12-24", "to": "2027-01-01", "reason": "Holidays" }]` at the top level or on a project: no alert fires for a week that touches one, and those weeks are left out of later baselines; see [docs/alerts.md](docs/alerts.md#quiet-periods).
 
 ## What it watches
