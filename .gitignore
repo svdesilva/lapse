@@ -4,6 +4,6 @@ dist/
 *.db-journal
 *.db-wal
 *.db-shm
-lapse.config.json
+/lapse.config.json
 .env
 coverage/

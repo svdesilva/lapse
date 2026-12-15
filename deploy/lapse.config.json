@@ -1,0 +1,10 @@
+{
+  "projects": [{ "id": "$LAPSE_PROJECT_ID", "writeKey": "$LAPSE_WRITE_KEY" }],
+  "database": "/data/lapse.db",
+  "publicUrl": "$LAPSE_PUBLIC_URL",
+  "adminToken": "$LAPSE_ADMIN_TOKEN",
+  "schedule": { "hourUtc": 14, "digestWeekday": 1, "cooldownDays": 7 },
+  "channels": {
+    "slack": { "webhookUrl": "$SLACK_WEBHOOK_URL" }
+  }
+}
