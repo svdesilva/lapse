@@ -92,6 +92,7 @@ function filled(d: DashboardInput): string {
   <section aria-labelledby="cohort-h">
     <h2 id="cohort-h">Do new users come back?</h2>
     <p class="note">Share of each signup week active in their 1st to 6th week after joining.</p>
+    ${retentionChart(s)}
     ${cohortTable(s)}
   </section>`;
 }
@@ -194,6 +195,57 @@ function accountTable(s: Summary): string {
     )
     .join("");
   return `<table><thead><tr><th>Account</th><th>This week</th><th>Usually</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/** Average retention by week since signup, with the newest measurable cohort drawn over it. */
+function retentionChart(s: Summary): string {
+  const { average, pooled, latest } = s.retentionCurve;
+  if (!latest || average.every((v) => v === null)) return "";
+  const W = 880;
+  const H = 220;
+  const pad = { l: 44, r: 150, t: 16, b: 28 };
+  const weeks = average.length - 1;
+  const x = (k: number) => pad.l + (k / Math.max(1, weeks)) * (W - pad.l - pad.r);
+  const y = (v: number) => pad.t + (1 - v) * (H - pad.t - pad.b);
+  const line = (vals: (number | null)[]) => {
+    const pts = vals.map((v, k) => (v === null ? null : `${x(k).toFixed(1)} ${y(v).toFixed(1)}`)).filter((p): p is string => p !== null);
+    return pts.length > 1 ? `M${pts.join("L")}` : "";
+  };
+  const ticks: string[] = [];
+  for (let v = 0; v <= 1 + 1e-9; v += 0.25) {
+    ticks.push(
+      `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/>` +
+        `<text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end" class="tick">${Math.round(v * 100)}%</text>`,
+    );
+  }
+  const xLabels = average.map((_, k) => `<text x="${x(k)}" y="${H - 8}" text-anchor="middle" class="tick">${k === 0 ? "Signup" : `Week ${k}`}</text>`);
+  const lastOf = (vals: (number | null)[]) => {
+    const k = vals.findLastIndex((v) => v !== null);
+    return k === -1 ? undefined : { k, v: vals[k]! };
+  };
+  const avgEnd = lastOf(average);
+  const latestEnd = lastOf(latest.retention);
+  const earlier = pooled[0]!;
+  const label = (end: { k: number; v: number } | undefined, text: string, cls: string, dy: number) =>
+    end ? `<text x="${x(end.k) + 10}" y="${y(end.v) + 4 + dy}" class="${cls}">${esc(text)}</text>` : "";
+  // Keep the two end labels from overlapping when the curves end close together.
+  const close = avgEnd && latestEnd && Math.abs(y(avgEnd.v) - y(latestEnd.v)) < 16 && avgEnd.k === latestEnd.k;
+  const above = close && latestEnd!.v >= avgEnd!.v;
+  const w1 = latest.retention[1];
+  const a1 = average[1];
+  const aria = `Retention by week since signup. Average of ${fmt(earlier.users)} earlier signups${a1 != null ? `: ${pct(a1)} in week 1` : ""}. Week of ${shortDay(latest.start)}, ${fmt(latest.size)} users${w1 != null ? `: ${pct(w1)} in week 1` : ""}.`;
+  return `<figure class="curve">
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">
+    ${ticks.join("")}
+    <path d="${line(average)}" class="line"/>
+    <path d="${line(latest.retention)}" class="line latest"/>
+    ${latestEnd ? `<circle cx="${x(latestEnd.k)}" cy="${y(latestEnd.v)}" r="4.5" class="dot latest"/>` : ""}
+    ${label(avgEnd, "Average", "series-label", close ? (above ? 10 : -10) : 0)}
+    ${label(latestEnd, `Week of ${shortDay(latest.start)}`, "series-label latest", close ? (above ? -10 : 10) : 0)}
+    ${xLabels.join("")}
+  </svg>
+  <figcaption class="note">Average across the ${fmt(earlier.cohorts)} signup ${earlier.cohorts === 1 ? "week" : "weeks"} before it (${fmt(earlier.users)} users), weighted by size; later weeks pool fewer signups. The newest signup week with a finished first week (${fmt(latest.size)} users) is drawn on top.</figcaption>
+</figure>`;
 }
 
 function cohortTable(s: Summary): string {
@@ -300,6 +352,9 @@ section{margin-top:44px}
 .avg{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}
 .avg-label{fill:var(--muted);font-size:12px}
 .dot{fill:var(--teal);stroke:var(--paper);stroke-width:2}
+.line.latest{stroke:var(--warn);stroke-dasharray:6 4}.dot.latest{fill:var(--warn)}
+.series-label{fill:var(--teal);font-size:12px;font-weight:600}.series-label.latest{fill:var(--warn)}
+.curve{margin:14px 0 18px}.curve svg{width:100%;height:auto;display:block;overflow:visible}.curve figcaption{margin:8px 0 0}
 .cursor{stroke:var(--muted);stroke-width:1;opacity:0}.chart.on .cursor{opacity:1}
 .hit{fill:transparent;cursor:crosshair}
 .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--paper);font-size:13px;padding:6px 9px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums;transform:translateX(-50%)}
