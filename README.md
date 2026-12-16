@@ -140,6 +140,8 @@ npm run typecheck
 npm run bench       # accuracy on synthetic products
 ```
 
+Releases are published to npm from `v*` tags; see [docs/releasing.md](docs/releasing.md).
+
 The code is small on purpose: [`metrics.ts`](src/metrics.ts) (pure functions), [`detect.ts`](src/detect.ts) (rules), [`check.ts`](src/check.ts) (dedupe and delivery), [`server.ts`](src/server.ts) (HTTP on `node:http`), [`dashboard.ts`](src/dashboard.ts) (server-rendered HTML). Planned work is in [`.github/BACKLOG.md`](.github/BACKLOG.md).
 
 ## License

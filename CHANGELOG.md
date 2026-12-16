@@ -10,6 +10,7 @@
 - `quietPeriods` in the config (top level or per project): date ranges such as holidays or planned downtime. No alert fires for a week that touches one (`lapse check` says why; the digest still goes out), and those weeks and days are left out of every baseline. Benchmark: a holiday week alerts 0 of 20 products instead of 20 of 20, and a regression the week after is caught 20 of 20 times instead of 0. `detect()` takes the days as `{ quiet }`.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
+- Release workflow: pushing a `v*` tag publishes `@svdesilva/lapse` to npm with trusted publishing (OIDC, no stored token) and provenance, once the `NPM_PUBLISH` repository variable is `true`. `scripts/release-check.ts` refuses a tag that disagrees with `package.json` or `CHANGELOG.md`, or a package with runtime dependencies; the type check, tests, build and a CLI smoke test run before publishing. Setup in `docs/releasing.md`.
 
 ## [0.1.0] - 2026-12-09
 
