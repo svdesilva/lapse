@@ -9,6 +9,7 @@ import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { Config, ProjectConfig } from "./config.js";
 import { renderDashboard, renderIndex } from "./dashboard.js";
+import { dailyRows, exportDays, toCsv } from "./export.js";
 import type { Store, TrackInput } from "./store.js";
 import { summarize } from "./summary.js";
 import { dayOf, today } from "./time.js";
@@ -82,6 +83,19 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
         const removed = store.forget(project.id, userId);
         return json({ project: project.id, userId, removed: removed.days + removed.users > 0, rows: removed });
       }
+      const csv = path.match(/^\/v1\/projects\/([a-z0-9_-]+)\/export\.csv$/);
+      if (csv && req.method === "GET") {
+        const project = byId.get(csv[1]!);
+        if (!project) return notFound();
+        const day = today(now(), project.timezone) - 1;
+        const days = exportDays(url.searchParams.get("days"));
+        // Each row looks back 28 days, so load that much before the first one.
+        const { activity, plan } = scoped(project, day, url.searchParams.get("plan"), day - days - 27);
+        const name = `${project.id}${plan ? `-${plan.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : ""}-daily.csv`;
+        return new Response(toCsv(dailyRows(activity, day, days)), {
+          headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, ...SECURITY },
+        });
+      }
       const api = path.match(/^\/v1\/projects\/([a-z0-9_-]+)\/summary$/);
       if (api && req.method === "GET") {
         const project = byId.get(api[1]!);
@@ -99,9 +113,9 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
     }
   };
 
-  /** The project's activity, narrowed to one plan when `plan` names a known one. */
-  function scoped(project: ProjectConfig, day: number, plan: string | null) {
-    const all = store.activity(project.id, day - 140);
+  /** The project's activity from `fromDay`, narrowed to one plan when `plan` names a known one. */
+  function scoped(project: ProjectConfig, day: number, plan: string | null, fromDay = day - 140) {
+    const all = store.activity(project.id, fromDay);
     const plans = [...new Set([...all.users.values()].map((u) => u.plan).filter((p): p is string => !!p))].sort();
     if (!plan || !plans.includes(plan)) return { activity: all, plans, plan: undefined };
     return { activity: all.subset((_, info) => info.plan === plan), plans, plan };

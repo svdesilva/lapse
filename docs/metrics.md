@@ -10,6 +10,8 @@ Days are stored as dates, so changing `timezone` applies to new events only; day
 
 All checks cover the week ending **yesterday**, the last complete day.
 
+The numbers below are available per day as CSV, through `lapse export --days 90` or `GET /v1/projects/<project>/export.csv?days=90` (admin token, `plan=` to narrow): `day`, `dau`, `avg_dau_7d`, `wau`, `mau`, `stickiness` and `new_users` (users whose first day it was). Each row is computed from the same per-user-day rows as the dashboard, with a full 28-day window behind it, so a spreadsheet and the dashboard never disagree.
+
 ## Stickiness
 
 ```

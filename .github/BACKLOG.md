@@ -16,3 +16,9 @@ One pull request per item, in order. Each one ships with tests, docs and a CHANG
 - [ ] 10 dashboard/retention-curve: average retention curve across cohorts with the latest cohort overlaid.
 - [ ] 11 ci/npm-publish: release workflow that publishes `@svdesilva/lapse` with npm trusted publishing on `v*` tags, gated on a repository variable.
 - [ ] 12 release/v0.2.0: version bump, CHANGELOG, release notes in docs/releases/v0.2.0.md.
+
+## Extras
+
+Shipped beyond the numbered items, same rules: tests, docs, a CHANGELOG entry and zero runtime dependencies.
+
+- [x] export/csv: `lapse export` and `GET /v1/projects/:id/export.csv` (admin) with one row per day of `dau`, `avg_dau_7d`, `wau`, `mau`, `stickiness` and `new_users`, narrowable by plan.
