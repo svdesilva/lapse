@@ -9,6 +9,7 @@
 - `users_slipping` alert: regular users (3+ days a week) who came at most half as often last week but have not stopped, with its own thresholds (`slipMinUsers` 5, `slipRatio` 1.5, `slipZ` 4), a benchmark row (0 of 120 false alarms, 19 of 20 caught) and a "Regular users who are slipping" dashboard section.
 - `quietPeriods` in the config (top level or per project): date ranges such as holidays or planned downtime. No alert fires for a week that touches one (`lapse check` says why; the digest still goes out), and those weeks and days are left out of every baseline. Benchmark: a holiday week alerts 0 of 20 products instead of 20 of 20, and a regression the week after is caught 20 of 20 times instead of 0. `detect()` takes the days as `{ quiet }`.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
+- `lapse ping [--channel x] [-p project]` sends a labelled sample alert (both severities, people, dashboard link) to every configured channel, or one, and reports which worked, so a webhook or API key is proved before the first real alert. `ping()` and `sampleMessage()` are exported.
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
 
 ## [0.1.0] - 2026-12-09

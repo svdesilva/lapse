@@ -87,7 +87,7 @@ export SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...
 node dist/bin.js serve
 ```
 
-`serve` runs the ingest API, the dashboard (sign in with any user name and the admin token) and the daily check at `schedule.hourUtc`. Prefer cron? Run `lapse check` instead.
+`serve` runs the ingest API, the dashboard (sign in with any user name and the admin token) and the daily check at `schedule.hourUtc`. Prefer cron? Run `lapse check` instead. Before the first real alert, `lapse ping` sends a clearly labelled sample to every configured channel and reports which ones worked.
 
 ```bash
 docker build -t lapse .
