@@ -22,6 +22,8 @@ Read it as: *on a typical day last week, what share of this month's users came b
 - **Average DAU over 7 days, not yesterday's DAU.** A single day is noisy and depends on the weekday.
 - A product people use daily sits near 50%+. Weekly-habit tools often sit between 15% and 30%. The level matters less than the change; lapse alerts on change.
 
+**Weekly ÷ monthly** (WAU/MAU) is the same question asked of a week: of this month's users, what share came at least once in the last 7 days? For a tool people open weekly, such as a reporting or payroll app, daily stickiness is low by nature and this is the number to watch. The dashboard shows daily average, weekly and monthly actives and the weekly ÷ monthly ratio under the headline, each with the week before for scale; the API returns it as `wauMau` on every stickiness point. It is informational: no alert rule uses it.
+
 ## Regular users and drift
 
 Each user who has been around for at least five weeks has a **habit**: the average number of active days per week over the four weeks before the last one. Their **recent** count is active days in the last 7.
