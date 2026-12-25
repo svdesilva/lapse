@@ -63,6 +63,40 @@ describe("detect on a product with a regression", () => {
   it("respects thresholds", () => {
     expect(detect(a, END, { stickinessDropPts: 50 }).some((f) => f.rule === "stickiness_drop")).toBe(false);
   });
+
+  it("carries the numbers behind every finding, with the thresholds it cleared by config name", () => {
+    for (const f of findings) {
+      const e = f.evidence;
+      expect(["share", "count"]).toContain(e.unit);
+      expect(Number.isFinite(e.observed) && Number.isFinite(e.baseline)).toBe(true);
+      expect(e.window).toMatch(/^the (previous \d+ weeks?|\d+ cohorts before)$|^their four-week average$/);
+      for (const [name, value] of Object.entries(e.thresholds)) {
+        expect(DEFAULT_THRESHOLDS).toHaveProperty(name);
+        expect(value).toBe(DEFAULT_THRESHOLDS[name as keyof typeof DEFAULT_THRESHOLDS]);
+      }
+    }
+    const stick = findings.find((x) => x.rule === "stickiness_drop")!.evidence;
+    expect(stick).toMatchObject({ unit: "share", period: "this week", window: "the previous 8 weeks" });
+    expect(stick.observed).toBeLessThan(stick.baseline);
+    expect(stick.z).toBeLessThanOrEqual(-DEFAULT_THRESHOLDS.stickinessZ);
+    expect((stick.baseline - stick.observed) * 100).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.stickinessDropPts);
+    expect(Object.keys(stick.thresholds)).toEqual(["minMau", "stickinessDropPts", "stickinessZ"]);
+
+    const quiet = findings.find((x) => x.rule === "users_gone_quiet")!.evidence;
+    expect(quiet).toMatchObject({ unit: "count", period: "this week", window: "the previous 4 weeks" });
+    expect(quiet.observed).toBeGreaterThanOrEqual(quiet.baseline * DEFAULT_THRESHOLDS.quietRatio);
+    expect(quiet.z).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.quietZ);
+
+    const retention = findings.find((x) => x.rule === "new_user_retention_drop")!.evidence;
+    expect(retention).toMatchObject({ unit: "share", period: "this cohort" });
+    expect(retention.window).toMatch(/^the [234] cohorts before$/);
+    expect(retention.z).toBeLessThanOrEqual(-DEFAULT_THRESHOLDS.retentionZ);
+
+    const account = findings.find((x) => x.rule === "account_drop")!.evidence;
+    expect(account).toMatchObject({ unit: "count", window: "their four-week average" });
+    expect(account.baseline - account.observed).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.accountZ * Math.sqrt(account.baseline));
+    expect(account.z).toBeLessThanOrEqual(-DEFAULT_THRESHOLDS.accountZ);
+  });
 });
 
 describe("detect with little data", () => {
