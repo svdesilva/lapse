@@ -8,6 +8,7 @@ import { quietDays } from "./quiet.js";
 import { type Config, loadConfig, parseConfig } from "./config.js";
 import { detect } from "./detect.js";
 import { toText } from "./alerts/message.js";
+import { ping, sampleMessage } from "./ping.js";
 import { seed } from "./seed.js";
 import { listen, createApp } from "./server.js";
 import { Store, type TrackInput } from "./store.js";
@@ -20,6 +21,7 @@ Usage
   lapse init                 Write lapse.config.json with a new project and write key
   lapse serve                Run the API, dashboard and daily check
   lapse check [--dry-run]    Run the check now and send alerts [--digest to include the summary]
+  lapse ping [--channel x]   Send a labelled sample alert to every configured channel, or to one
   lapse import <file.csv>    Load history: user_id,date[,account_id,plan] (date as YYYY-MM-DD)
   lapse report               Print this week's summary and findings
   lapse forget <user_id>     Delete everything stored about one user
@@ -27,7 +29,8 @@ Usage
 
 Options
   -c, --config <path>        Config file (default lapse.config.json)
-  -p, --project <id>         Project for import and report (default: the first one)
+  -p, --project <id>         Project for import, report and ping (default: the first one)
+      --channel <name>       Only ping one channel: slack, teams, discord, email, sms, webhook or console
       --port <n>             Port for serve and demo
 `;
 
@@ -39,6 +42,7 @@ async function main(argv: string[]): Promise<number> {
       config: { type: "string", short: "c", default: "lapse.config.json" },
       project: { type: "string", short: "p" },
       port: { type: "string" },
+      channel: { type: "string" },
       "dry-run": { type: "boolean", default: false },
       digest: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -75,6 +79,18 @@ async function main(argv: string[]): Promise<number> {
         for (const e of r.errors) console.error(`  ${e.channel} failed: ${e.error}`);
       }
       return results.some((r) => r.errors.length) ? 1 : 0;
+    }
+    case "ping": {
+      const config = loadConfig(values.config!);
+      const project = config.projects.find((p) => p.id === pickProject(config, values.project))!;
+      const all = channelsFor(config);
+      const channels = values.channel ? all.filter((c) => c.name === values.channel) : all;
+      if (channels.length === 0) {
+        throw new Error(`No channel ${values.channel} is configured; configured: ${all.map((c) => c.name).join(", ")}.`);
+      }
+      const results = await ping(channels, sampleMessage(config, project));
+      for (const r of results) console.log(r.ok ? `${r.channel}: ok` : `${r.channel}: failed: ${r.error}`);
+      return results.every((r) => r.ok) ? 0 : 1;
     }
     case "import": {
       const file = rest[0];
