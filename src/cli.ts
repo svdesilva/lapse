@@ -6,13 +6,13 @@ import { parseArgs } from "node:util";
 import { channelsFor, checkAll } from "./check.js";
 import { quietDays } from "./quiet.js";
 import { type Config, loadConfig, parseConfig } from "./config.js";
-import { detect } from "./detect.js";
+import { detect, RULES, type Rule } from "./detect.js";
 import { toText } from "./alerts/message.js";
 import { seed } from "./seed.js";
 import { listen, createApp } from "./server.js";
 import { Store, type TrackInput } from "./store.js";
 import { summarize } from "./summary.js";
-import { parseDay, today } from "./time.js";
+import { isoDay, parseDay, today } from "./time.js";
 
 const HELP = `lapse: know when people stop coming back.
 
@@ -23,6 +23,9 @@ Usage
   lapse import <file.csv>    Load history: user_id,date[,account_id,plan] (date as YYYY-MM-DD)
   lapse report               Print this week's summary and findings
   lapse forget <user_id>     Delete everything stored about one user
+  lapse snooze <rule> --until <YYYY-MM-DD> [--key <key>] [--reason <text>]
+                             Hold one rule back until that day; no rule lists the snoozes in force
+  lapse unsnooze <rule> [--key <key>]
   lapse demo                 Seed a synthetic product with an incident and open its dashboard
 
 Options
@@ -40,6 +43,9 @@ async function main(argv: string[]): Promise<number> {
       project: { type: "string", short: "p" },
       port: { type: "string" },
       "dry-run": { type: "boolean", default: false },
+      until: { type: "string" },
+      key: { type: "string", default: "*" },
+      reason: { type: "string" },
       digest: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "v", default: false },
@@ -70,8 +76,12 @@ async function main(argv: string[]): Promise<number> {
       });
       for (const r of results) {
         const held = r.quiet ? `, alerts held for quiet period ${r.quiet.from} to ${r.quiet.to}${r.quiet.reason ? ` (${r.quiet.reason})` : ""}` : "";
-        console.log(`${r.project}: ${r.findings.length} findings, ${r.sent.length} new${held}${values["dry-run"] ? " (dry run, nothing sent)" : ""}`);
-        for (const f of values["dry-run"] ? r.findings : r.sent) console.log(`  [${f.severity}] ${f.title}`);
+        const snoozed = r.snoozed.length ? `, ${r.snoozed.length} snoozed` : "";
+        console.log(`${r.project}: ${r.findings.length} findings, ${r.sent.length} new${snoozed}${held}${values["dry-run"] ? " (dry run, nothing sent)" : ""}`);
+        for (const f of values["dry-run"] ? r.findings : r.sent) {
+          const s = r.snoozed.find((x) => x.finding === f)?.snooze;
+          console.log(`  [${f.severity}] ${f.title}${s ? `  (snoozed until ${isoDay(s.until)}${s.reason ? `: ${s.reason}` : ""})` : ""}`);
+        }
         for (const e of r.errors) console.error(`  ${e.channel} failed: ${e.error}`);
       }
       return results.some((r) => r.errors.length) ? 1 : 0;
@@ -105,6 +115,36 @@ async function main(argv: string[]): Promise<number> {
       const project = pickProject(config, values.project);
       const { days, users } = new Store(config.database).forget(project, userId);
       console.log(days + users === 0 ? `No data for ${userId} in ${project}.` : `Deleted ${userId} from ${project}: ${days} active days.`);
+      return 0;
+    }
+    case "snooze": {
+      const config = loadConfig(values.config!);
+      const project = pickProject(config, values.project);
+      const store = new Store(config.database);
+      const day = today(Date.now(), config.projects.find((p) => p.id === project)?.timezone);
+      const rule = rest[0];
+      if (!rule) {
+        const active = store.snoozes(project, day);
+        if (active.length === 0) console.log(`No snoozes in force for ${project}.`);
+        for (const s of active) console.log(`${s.rule}${s.key === "*" ? "" : ` ${s.key}`}  until ${isoDay(s.until)}${s.reason ? `  ${s.reason}` : ""}`);
+        return 0;
+      }
+      if (!values.until) throw new Error("Say until when: lapse snooze users_gone_quiet --until 2027-01-05");
+      const until = parseIsoDay(values.until, "--until");
+      if (until < day) throw new Error(`--until ${values.until} is in the past.`);
+      if (until - day > MAX_SNOOZE_DAYS) throw new Error(`A snooze can last at most ${MAX_SNOOZE_DAYS} days; this one would last ${until - day}.`);
+      store.snooze(project, checkRule(rule), values.key!, until, values.reason);
+      console.log(`Snoozed ${rule}${values.key === "*" ? "" : ` for ${values.key}`} in ${project} until ${values.until}.`);
+      return 0;
+    }
+    case "unsnooze": {
+      const rule = rest[0];
+      if (!rule) throw new Error("Give a rule: lapse unsnooze users_gone_quiet");
+      const config = loadConfig(values.config!);
+      const project = pickProject(config, values.project);
+      const lifted = new Store(config.database).unsnooze(project, checkRule(rule), values.key!);
+      const what = `${rule}${values.key === "*" ? "" : ` for ${values.key}`} in ${project}`;
+      console.log(lifted ? `Lifted the snooze on ${what}.` : `No snooze on ${what}.`);
       return 0;
     }
     case "demo":
@@ -182,6 +222,21 @@ async function demo(portArg?: string): Promise<number> {
   await listen(createApp(store, config), port, "127.0.0.1");
   console.log(`\nDashboard: http://127.0.0.1:${port}/p/demo  (Ctrl-C to stop)`);
   return new Promise(() => {});
+}
+
+/** Long enough for a migration or a launch, short enough that a forgotten snooze does not silence a rule for good. */
+const MAX_SNOOZE_DAYS = 90;
+
+function checkRule(name: string): Rule {
+  if (!(RULES as readonly string[]).includes(name)) throw new Error(`Unknown rule ${name}. Rules: ${RULES.join(", ")}.`);
+  return name as Rule;
+}
+
+function parseIsoDay(value: string, flag: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${flag} must be a date like 2027-01-05.`);
+  const day = parseDay(value);
+  if (isoDay(day) !== value) throw new Error(`${flag} ${value} is not a real date.`);
+  return day;
 }
 
 function pickProject(config: Config, id: string | undefined): string {

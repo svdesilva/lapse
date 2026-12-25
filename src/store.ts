@@ -5,13 +5,22 @@
 
 import { DatabaseSync } from "node:sqlite";
 import { Activity } from "./activity.js";
-import type { Finding, Severity } from "./detect.js";
+import type { Finding, Rule, Severity } from "./detect.js";
 
 export interface TrackInput {
   userId: string;
   day: number;
   accountId?: string | undefined;
   plan?: string | undefined;
+}
+
+/** A rule held back on purpose, for one key or (`*`) all of them, until a day inclusive. */
+export interface Snooze {
+  project: string;
+  rule: Rule;
+  key: string;
+  until: number;
+  reason?: string | undefined;
 }
 
 export interface SentAlert {
@@ -53,6 +62,15 @@ CREATE TABLE IF NOT EXISTS alerts (
   day      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS alerts_by_rule ON alerts (project, rule, key, day);
+
+CREATE TABLE IF NOT EXISTS snoozes (
+  project TEXT NOT NULL,
+  rule    TEXT NOT NULL,
+  key     TEXT NOT NULL,
+  until   INTEGER NOT NULL,
+  reason  TEXT,
+  PRIMARY KEY (project, rule, key)
+) WITHOUT ROWID;
 `;
 
 export class Store {
@@ -139,6 +157,29 @@ export class Store {
     this.db
       .prepare("INSERT INTO alerts (project, rule, key, severity, title, detail, day) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(project, f.rule, f.key, f.severity, f.title, f.detail, day);
+  }
+
+  /** Hold a rule back until `until` (a day, inclusive). `key` is one finding's key or `*` for every key. Replaces an earlier snooze of the same rule and key. */
+  snooze(project: string, rule: Rule, key: string, until: number, reason?: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO snoozes (project, rule, key, until, reason) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (project, rule, key) DO UPDATE SET until = excluded.until, reason = excluded.reason`,
+      )
+      .run(project, rule, key, until, reason ?? null);
+  }
+
+  /** Lift a snooze. Returns whether there was one. */
+  unsnooze(project: string, rule: Rule, key: string): boolean {
+    return Number(this.db.prepare("DELETE FROM snoozes WHERE project = ? AND rule = ? AND key = ?").run(project, rule, key).changes) > 0;
+  }
+
+  /** Snoozes still in force on `day`, soonest to end first. */
+  snoozes(project: string, day: number): Snooze[] {
+    const rows = this.db
+      .prepare("SELECT project, rule, key, until, reason FROM snoozes WHERE project = ? AND until >= ? ORDER BY until, rule, key")
+      .all(project, day) as { project: string; rule: Rule; key: string; until: number; reason: string | null }[];
+    return rows.map((r) => ({ project: r.project, rule: r.rule, key: r.key, until: r.until, ...(r.reason ? { reason: r.reason } : {}) }));
   }
 
   recentAlerts(project: string, limit = 20): SentAlert[] {

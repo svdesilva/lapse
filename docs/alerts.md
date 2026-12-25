@@ -60,3 +60,21 @@ Holidays, planned downtime and launches you expect to dip usage would otherwise 
 - **Left out of baselines.** Weeks that touch a quiet period are skipped when later weeks are compared with "usual": the stickiness baseline, the usual count of users going quiet or slipping, each account's four-week average and the cohorts behind the retention rule. Quiet days are also left out of each user's habit, which is scaled to the days that remain.
 
 Users who stopped coming during a quiet period show up as gone quiet in the first week after it, so expect that rule to be a little more eager then. `npm run bench` measures the effect of a holiday week; see [accuracy](accuracy.md#quiet-periods).
+
+## Snoozing a rule
+
+Quiet periods are for days you know in advance will be slow. A snooze is for an alert you have already read and are acting on: the account whose renewal you are negotiating, the week a migration pushes regulars off the product. It holds one rule back until a day you name, without touching the baselines.
+
+```console
+$ lapse snooze account_drop --key kestrel --until 2027-01-15 --reason "Renewal talks"
+Snoozed account_drop for kestrel in my-app until 2027-01-15.
+$ lapse snooze users_gone_quiet --until 2027-01-05 --reason Migration
+$ lapse snooze
+account_drop kestrel  until 2027-01-15  Renewal talks
+users_gone_quiet  until 2027-01-05  Migration
+$ lapse unsnooze account_drop --key kestrel
+```
+
+- `--key` names one finding, such as an account id for `account_drop`; without it the snooze covers every key of the rule. Rules: `stickiness_drop`, `users_gone_quiet`, `users_slipping`, `new_user_retention_drop`, `account_drop`. `-p` picks the project.
+- A snooze lasts at most 90 days, so a forgotten one cannot silence a rule for good. Snoozing the same rule and key again replaces the earlier snooze.
+- The rule still runs. `lapse check` reports held findings (`5 findings, 3 new, 2 snoozed`) and `--dry-run` marks each with its snooze; the dashboard lists the snoozes in force under the alerts. Nothing held is recorded as sent, so when the snooze ends the finding goes out as new rather than waiting for the cooldown.
