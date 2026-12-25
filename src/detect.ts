@@ -22,6 +22,28 @@ export interface Finding {
   detail: string;
   /** Up to ten users or accounts to look at first. */
   people?: { id: string; note: string }[];
+  /** The numbers the rule compared and the thresholds they cleared. */
+  evidence: Evidence;
+}
+
+/**
+ * Why a rule fired, in numbers: what it measured, what it compared that with, how far
+ * apart they are in standard deviations, and the thresholds (by config name) that had
+ * to be cleared. Channels print it under the detail; the webhook carries it as JSON.
+ */
+export interface Evidence {
+  /** `share` values are ratios (0.31 is 31%); `count` values are people. */
+  unit: "share" | "count";
+  observed: number;
+  /** What `observed` covers: "this week" or "this cohort". */
+  period: string;
+  baseline: number;
+  /** What `baseline` covers: "the previous 8 weeks", "the 3 cohorts before". */
+  window: string;
+  /** Standard deviations between them, signed, two decimals; null when the baseline has no spread. */
+  z: number | null;
+  /** Thresholds the finding cleared, by their `thresholds` config key. */
+  thresholds: Partial<Record<keyof Thresholds, number>>;
 }
 
 export interface Thresholds {
@@ -136,6 +158,15 @@ export function stickinessDrop(a: Activity, endDay: number, t: Thresholds, quiet
       severity,
       title: `Stickiness fell to ${pct(now.stickiness)} (−${dropPts.toFixed(1)} pts)`,
       detail,
+      evidence: {
+        unit: "share",
+        observed: now.stickiness,
+        period: "this week",
+        baseline: m,
+        window: `the previous ${base.length} weeks`,
+        z: zOrNull(z),
+        thresholds: { minMau: t.minMau, stickinessDropPts: t.stickinessDropPts, stickinessZ: t.stickinessZ },
+      },
     },
   ];
 }
@@ -182,6 +213,15 @@ export function usersGoneQuiet(a: Activity, endDay: number, t: Thresholds, quiet
       severity,
       title: `${fmt(n)} regular ${n === 1 ? "user" : "users"} went quiet this week`,
       detail,
+      evidence: {
+        unit: "count",
+        observed: n,
+        period: "this week",
+        baseline: usual,
+        window: `the previous ${ks.length} ${ks.length === 1 ? "week" : "weeks"}`,
+        z: zOrNull(z),
+        thresholds: { quietMinUsers: t.quietMinUsers, quietRatio: t.quietRatio, quietZ: t.quietZ },
+      },
       people: quiet.slice(0, 10).map((h) => ({
         id: h.userId,
         note: [
@@ -228,6 +268,15 @@ export function usersSlipping(a: Activity, endDay: number, t: Thresholds, quiet?
       severity,
       title: `${fmt(n)} regular ${n === 1 ? "user is" : "users are"} slipping`,
       detail,
+      evidence: {
+        unit: "count",
+        observed: n,
+        period: "this week",
+        baseline: usual,
+        window: `the previous ${ks.length} ${ks.length === 1 ? "week" : "weeks"}`,
+        z: zOrNull(z),
+        thresholds: { slipMinUsers: t.slipMinUsers, slipRatio: t.slipRatio, slipZ: t.slipZ },
+      },
       people: slipping.slice(0, 10).map((h) => ({
         id: h.userId,
         note: [`${h.recent} of usual ${h.habit.toFixed(1)} days`, h.accountId, h.plan].filter(Boolean).join(", "),
@@ -265,6 +314,15 @@ export function newUserRetentionDrop(a: Activity, endDay: number, t: Thresholds,
       detail:
         `Of the ${fmt(latest.size)} people who started the week of ${shortDay(latest.start)}, ` +
         `${pct(now)} came back in their second week, against ${pct(usual)} for the ${before.length} cohorts before.`,
+      evidence: {
+        unit: "share",
+        observed: now,
+        period: "this cohort",
+        baseline: usual,
+        window: `the ${before.length} cohorts before`,
+        z: zOrNull(z),
+        thresholds: { cohortMinSize: t.cohortMinSize, retentionDropPts: t.retentionDropPts, retentionZ: t.retentionZ },
+      },
     },
   ];
 }
@@ -288,6 +346,15 @@ export function accountDrops(a: Activity, endDay: number, t: Thresholds, quiet?:
       detail:
         `Weekly active users at ${h.accountId} fell ${Math.round(-h.change * 100)}% ` +
         `against their four-week average, across ${h.seats} known ${h.seats === 1 ? "seat" : "seats"}.`,
+      evidence: {
+        unit: "count",
+        observed: h.current,
+        period: "this week",
+        baseline: h.baseline,
+        window: "their four-week average",
+        z: zOrNull((h.current - h.baseline) / Math.sqrt(h.baseline)),
+        thresholds: { accountMinBaseline: t.accountMinBaseline, accountDrop: t.accountDrop, accountZ: t.accountZ },
+      } satisfies Evidence,
     }));
 }
 
@@ -302,6 +369,11 @@ function topShare(values: (string | undefined)[]): { value: string; count: numbe
   let best: { value: string; count: number } | undefined;
   for (const [value, count] of counts) if (!best || count > best.count) best = { value, count };
   return best;
+}
+
+/** A z-score rounded to two decimals, or null when the baseline had no spread to measure against. */
+function zOrNull(z: number): number | null {
+  return Number.isFinite(z) ? Math.round(z * 100) / 100 : null;
 }
 
 export function pct(x: number): string {

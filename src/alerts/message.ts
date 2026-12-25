@@ -1,6 +1,6 @@
 /** Turning findings into words for each channel. Every renderer is a pure function. */
 
-import type { Finding } from "../detect.js";
+import type { Evidence, Finding } from "../detect.js";
 import type { Summary } from "../summary.js";
 import { pct, fmt } from "../detect.js";
 import { isoDay } from "../time.js";
@@ -17,6 +17,20 @@ export interface Message {
   url?: string | undefined;
 }
 
+/**
+ * The evidence in one line: `31% this week, 36% over the previous 8 weeks, z −2.3;
+ * thresholds minMau 30, stickinessDropPts 3, stickinessZ 2`. The names are the
+ * `thresholds` config keys, so tuning starts from the alert itself.
+ */
+export function evidenceLine(e: Evidence): string {
+  const value = (n: number) => (e.unit === "share" ? pct(n) : Number.isInteger(n) ? fmt(n) : n.toFixed(1));
+  const z = e.z === null ? "" : `, z ${e.z < 0 ? "−" : ""}${Math.abs(e.z).toFixed(1)}`;
+  const thresholds = Object.entries(e.thresholds)
+    .map(([k, v]) => `${k} ${v}`)
+    .join(", ");
+  return `${value(e.observed)} ${e.period}, ${value(e.baseline)} over ${e.window}${z}; thresholds ${thresholds}`;
+}
+
 export function subject(m: Message): string {
   if (m.findings.length === 0) return `${m.name}: weekly stickiness digest`;
   const first = m.findings[0]!;
@@ -29,7 +43,7 @@ export function toText(m: Message): string {
   const lines: string[] = [subject(m), ""];
   if (m.summary) lines.push(`${m.summary.headline} ${m.summary.change}`, "");
   for (const f of m.findings) {
-    lines.push(`${f.severity === "critical" ? "[critical]" : "[warn]"} ${f.title}`, f.detail);
+    lines.push(`${f.severity === "critical" ? "[critical]" : "[warn]"} ${f.title}`, f.detail, `Evidence: ${evidenceLine(f.evidence)}`);
     for (const p of f.people ?? []) lines.push(`  - ${p.id} (${p.note})`);
     lines.push("");
   }
@@ -62,6 +76,7 @@ export function toSlack(m: Message): { text: string; blocks: unknown[] } {
     if (f.people?.length) {
       text += "\n" + f.people.slice(0, 5).map((p) => `• \`${escapeSlack(p.id)}\` ${escapeSlack(p.note)}`).join("\n");
     }
+    text += `\n_${escapeSlack(evidenceLine(f.evidence))}_`;
     blocks.push(section(text));
   }
   if (m.summary && m.findings.length === 0) blocks.push(section(digestLines(m.summary).join("\n")));
@@ -94,6 +109,7 @@ export function toTeams(m: Message): { type: "message"; attachments: unknown[] }
     if (f.people?.length) {
       items.push({ type: "FactSet", facts: f.people.slice(0, 5).map((p) => ({ title: p.id, value: p.note })) });
     }
+    items.push({ type: "TextBlock", text: evidenceLine(f.evidence), isSubtle: true, size: "Small", wrap: true });
     body.push({ type: "Container", separator: true, spacing: "Medium", items });
   }
   if (m.summary && m.findings.length === 0) body.push(textBlock(digestLines(m.summary).map((l) => `- ${l}`).join("\n")));
@@ -125,6 +141,7 @@ export function toDiscord(m: Message): { content: string; embeds: unknown[]; all
     if (f.people?.length) {
       description += "\n" + f.people.slice(0, 5).map((p) => `- \`${p.id.replace(/`/g, "'")}\` ${escapeDiscord(p.note)}`).join("\n");
     }
+    description += `\n-# ${escapeDiscord(evidenceLine(f.evidence))}`;
     embeds.push({
       title: clip(f.title, 256),
       description: clip(description, 4096),
@@ -180,6 +197,7 @@ export function toEmailHtml(m: Message): string {
           .join("")}</ul>`,
       );
     }
+    parts.push(`<p style="margin:0 0 8px;color:#6b7672;font-size:12px;line-height:1.5">${esc(evidenceLine(f.evidence))}</p>`);
   }
   if (m.summary && m.findings.length === 0) {
     parts.push(`<ul style="padding-left:20px;line-height:1.6">${digestLines(m.summary).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`);
