@@ -96,8 +96,13 @@ describe("reading data", () => {
     expect(page).toContain("Regular users who went quiet");
     expect(page).toContain("Regular users who are slipping");
     expect(page).toMatch(/<h2 id="slip-h">[\s\S]*?<th>Last 7 days<\/th>/);
+    expect(page).toMatch(/<dl class="stats">[\s\S]*?<dt>Weekly actives<\/dt><dd>[\d,]+<span>[\d,]+ the week before<\/span><\/dd>[\s\S]*?<dt>Weekly ÷ monthly<\/dt><dd>\d+(\.\d)?%<span>/);
+    expect(page).toContain("<th>Weekly ÷ 28-day</th>");
     const summary = (await (await handle(new Request("http://lapse.test/v1/projects/web/summary"))).json()) as Record<string, unknown>;
     expect(summary.project).toBe("web");
+    const now = summary.now as { wau: number; mau: number; wauMau: number };
+    expect(now.wauMau).toBeCloseTo(now.wau / now.mau);
+    expect(now.wauMau).toBeGreaterThan(0);
     expect(summary).toHaveProperty("cohorts");
     expect(summary).not.toHaveProperty("daily");
   });

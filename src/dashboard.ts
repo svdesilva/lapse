@@ -54,7 +54,7 @@ export function renderDashboard(d: DashboardInput): string {
     ${switcher}
     ${segments}
     <main>${body}</main>
-    <footer>Stickiness is the average daily actives over the last 7 days divided by the actives over the last 28. Regular users come at least 2 days a week. <a href="https://github.com/svdesilva/lapse/blob/main/docs/metrics.md">How lapse measures</a></footer>`,
+    <footer>Stickiness is the average daily actives over the last 7 days divided by the actives over the last 28; weekly ÷ monthly is the same with the week's actives. Regular users come at least 2 days a week. <a href="https://github.com/svdesilva/lapse/blob/main/docs/metrics.md">How lapse measures</a></footer>`,
   );
 }
 
@@ -65,6 +65,7 @@ function filled(d: DashboardInput): string {
   <section class="lede">
     <h1>${esc(s.headline)}</h1>
     <p class="change">${esc(s.change)} ${fmt(s.newUsersThisWeek)} new ${s.newUsersThisWeek === 1 ? "user" : "users"} this week.</p>
+    ${statStrip(s)}
   </section>
   ${recent.length ? alertList(recent) : ""}
   <section aria-labelledby="trend-h">
@@ -94,6 +95,18 @@ function filled(d: DashboardInput): string {
     <p class="note">Share of each signup week active in their 1st to 6th week after joining.</p>
     ${cohortTable(s)}
   </section>`;
+}
+
+/** The four numbers behind the headline, each with the week before for scale. */
+function statStrip(s: Summary): string {
+  const stat = (label: string, now: string, before: string) =>
+    `<div><dt>${label}</dt><dd>${now}<span>${before} the week before</span></dd></div>`;
+  return `<dl class="stats">
+      ${stat("Daily average", fmt(Math.round(s.now.avgDau)), fmt(Math.round(s.weekAgo.avgDau)))}
+      ${stat("Weekly actives", fmt(s.now.wau), fmt(s.weekAgo.wau))}
+      ${stat("Monthly actives", fmt(s.now.mau), fmt(s.weekAgo.mau))}
+      ${stat("Weekly ÷ monthly", pct(s.now.wauMau), pct(s.weekAgo.wauMau))}
+    </dl>`;
 }
 
 function alertList(alerts: SentAlert[]): string {
@@ -153,9 +166,12 @@ function trendChart(s: Summary): string {
 
 function trendTable(s: Summary): string {
   const rows = s.weekly
-    .map((p) => `<tr><td>${esc(isoDay(p.day))}</td><td>${pct(p.stickiness)}</td><td>${fmt(Math.round(p.avgDau))}</td><td>${fmt(p.wau)}</td><td>${fmt(p.mau)}</td></tr>`)
+    .map(
+      (p) =>
+        `<tr><td>${esc(isoDay(p.day))}</td><td>${pct(p.stickiness)}</td><td>${fmt(Math.round(p.avgDau))}</td><td>${fmt(p.wau)}</td><td>${fmt(p.mau)}</td><td>${pct(p.wauMau)}</td></tr>`,
+    )
     .join("");
-  return `<table><thead><tr><th>Week ending</th><th>Stickiness</th><th>Avg daily</th><th>Weekly</th><th>28-day</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table><thead><tr><th>Week ending</th><th>Stickiness</th><th>Avg daily</th><th>Weekly</th><th>28-day</th><th>Weekly ÷ 28-day</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function quietTable(s: Summary): string {
@@ -284,6 +300,12 @@ body{margin:0;padding:28px 24px 64px}
 .lede{padding:56px 0 28px}
 h1{font-size:clamp(28px,4.6vw,46px);line-height:1.12;letter-spacing:-.025em;font-weight:600;margin:0;max-width:22ch;text-wrap:balance}
 .change{font-size:19px;color:var(--muted);margin:14px 0 0;max-width:60ch}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 24px;margin:32px 0 0;padding:0}
+.stats div{min-width:0}
+.stats dt{font-size:13px;color:var(--muted);margin:0 0 2px}
+.stats dd{margin:0;font-size:26px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.stats dd span{display:block;font-size:13px;font-weight:400;letter-spacing:0;color:var(--muted);margin-top:2px}
+@media (max-width:760px){.stats{grid-template-columns:1fr 1fr;gap:16px}.stats dd{font-size:22px}}
 h2{font-size:17px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
 section{margin-top:44px}
 .lede{margin-top:0}

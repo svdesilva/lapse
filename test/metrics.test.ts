@@ -13,10 +13,17 @@ describe("stickinessAt", () => {
     expect(p.wau).toBe(2);
     expect(p.avgDau).toBeCloseTo(8 / 7);
     expect(p.stickiness).toBeCloseTo(8 / 7 / 3);
+    expect(p.wauMau).toBeCloseTo(2 / 3);
   });
 
   it("is zero with no users rather than NaN", () => {
-    expect(stickinessAt(activity({}), END).stickiness).toBe(0);
+    const p = stickinessAt(activity({}), END);
+    expect(p.stickiness).toBe(0);
+    expect(p.wauMau).toBe(0);
+  });
+
+  it("puts WAU/MAU at 1 when everyone this month came this week", () => {
+    expect(stickinessAt(activity({ a: [END], b: [END - 6, END - 20] }), END).wauMau).toBe(1);
   });
 
   it("returns weekly points oldest first ending on the given day", () => {
