@@ -97,6 +97,10 @@ docker run -p 8787:8787 -v lapse-data:/data -v "$PWD/lapse.config.json:/app/laps
 
 Configuration is one JSON file; any value starting with `$` is read from the environment. Days are UTC unless a project sets `"timezone": "America/New_York"` (any IANA name), so a day rolls over at your users' local midnight; see [docs/metrics.md](docs/metrics.md#activity). See [docs/alerts.md](docs/alerts.md) for Slack, Microsoft Teams, Discord, email (Resend), SMS (Twilio) and webhook setup. For holidays and planned downtime, add `"quietPeriods": [{ "from": "2026-12-24", "to": "2027-01-01", "reason": "Holidays" }]` at the top level or on a project: no alert fires for a week that touches one, and those weeks are left out of later baselines; see [docs/alerts.md](docs/alerts.md#quiet-periods).
 
+### Back up and restore
+
+The database is one SQLite file. `lapse backup lapse-$(date +%F).db` writes a consistent snapshot of it with SQLite's `VACUUM INTO`, which is safe while `serve` is running and ingesting; copying the file by hand while it is open is not, since activity sits in the write-ahead log until a checkpoint. `lapse restore <file>` replaces everything in the configured database with the snapshot in one transaction, after checking that the file is a SQLite database with lapse's tables. When the database already holds data, `restore` refuses unless you pass `--replace`. Put `backup` in cron next to `check`; a snapshot of a year of a 10,000-user product is a few megabytes.
+
 ## What it watches
 
 | Alert | Fires when | Default |
