@@ -183,3 +183,48 @@ describe("ingest rate limit", () => {
     for (let i = 0; i < 5; i++) expect((await handle(post({ key: "wk_web_123456", userId: "u" }))).status).toBe(202);
   });
 });
+
+describe("GET /v1/projects/:id/export.csv", () => {
+  it("needs the admin token and returns one CSV row per day", async () => {
+    const { store, handle } = app("s3cret-token");
+    const day = dayOf(NOW) - 1;
+    store.track("web", [
+      { userId: "a", day: day - 1 },
+      { userId: "a", day, plan: "Pro" },
+      { userId: "b", day, plan: "Free" },
+    ]);
+    const url = "http://lapse.test/v1/projects/web/export.csv?days=3";
+    expect((await handle(new Request(url))).status).toBe(401);
+    const res = await handle(new Request(url, { headers: { authorization: "Bearer s3cret-token" } }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="web-daily.csv"');
+    const lines = (await res.text()).trimEnd().split("\n");
+    expect(lines[0]).toBe("day,dau,avg_dau_7d,wau,mau,stickiness,new_users");
+    expect(lines).toHaveLength(4);
+    expect(lines[2]).toBe(`${new Date((day - 1) * DAY_MS).toISOString().slice(0, 10)},1,0.14,1,1,0.1429,1`);
+    expect(lines[3]).toBe(`${new Date(day * DAY_MS).toISOString().slice(0, 10)},2,0.43,2,2,0.2143,1`);
+  });
+
+  it("narrows to a plan, names the file after it, and clamps days", async () => {
+    const { store, handle } = app();
+    const day = dayOf(NOW) - 1;
+    store.track("web", [{ userId: "a", day, plan: "Pro" }, { userId: "b", day, plan: "Free" }]);
+    const pro = await handle(new Request("http://lapse.test/v1/projects/web/export.csv?days=1&plan=Pro"));
+    expect(pro.headers.get("content-disposition")).toBe('attachment; filename="web-pro-daily.csv"');
+    expect((await pro.text()).split("\n")[1]).toMatch(/^\d{4}-\d{2}-\d{2},1,0\.14,1,1,0\.1429,1$/);
+    const big = await handle(new Request("http://lapse.test/v1/projects/web/export.csv?days=9999"));
+    expect((await big.text()).trimEnd().split("\n")).toHaveLength(367);
+    expect((await handle(new Request("http://lapse.test/v1/projects/nope/export.csv"))).status).toBe(404);
+  });
+
+  it("looks back far enough that the first row has a full 28-day window", async () => {
+    const { store, handle } = app();
+    const day = dayOf(NOW) - 1;
+    const first = day - 9;
+    store.track("web", [{ userId: "a", day: first - 27 }, { userId: "b", day: first - 28 }]);
+    const res = await handle(new Request("http://lapse.test/v1/projects/web/export.csv?days=10"));
+    const row = (await res.text()).split("\n")[1]!.split(",");
+    expect(row[4]).toBe("1"); // a is inside the first row's 28-day window, b just outside
+  });
+});

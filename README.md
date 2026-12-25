@@ -77,6 +77,8 @@ Or plain HTTP: `POST /v1/track` with `Authorization: Bearer <write key>` and `{"
 
 Already have history in a warehouse? Export `user_id,date,account_id,plan` and run `lapse import activity.csv`; alerts work from the first day.
 
+Going the other way, for a spreadsheet or a board deck: `lapse export --days 180 > daily.csv`, or `GET /v1/projects/<project>/export.csv?days=180` with the admin token, gives one row per day with `dau`, the 7-day average, `wau`, `mau`, `stickiness` and `new_users`. Add `--plan Pro` or `&plan=Pro` to narrow it to one plan.
+
 ## Run it
 
 ```bash

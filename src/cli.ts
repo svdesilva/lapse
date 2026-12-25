@@ -7,6 +7,7 @@ import { channelsFor, checkAll } from "./check.js";
 import { quietDays } from "./quiet.js";
 import { type Config, loadConfig, parseConfig } from "./config.js";
 import { detect } from "./detect.js";
+import { dailyRows, exportDays, toCsv } from "./export.js";
 import { toText } from "./alerts/message.js";
 import { seed } from "./seed.js";
 import { listen, createApp } from "./server.js";
@@ -22,12 +23,15 @@ Usage
   lapse check [--dry-run]    Run the check now and send alerts [--digest to include the summary]
   lapse import <file.csv>    Load history: user_id,date[,account_id,plan] (date as YYYY-MM-DD)
   lapse report               Print this week's summary and findings
+  lapse export [--days 90]   Print daily metrics as CSV: dau, 7-day average, wau, mau, stickiness, new users
   lapse forget <user_id>     Delete everything stored about one user
   lapse demo                 Seed a synthetic product with an incident and open its dashboard
 
 Options
   -c, --config <path>        Config file (default lapse.config.json)
-  -p, --project <id>         Project for import and report (default: the first one)
+  -p, --project <id>         Project for import, report and export (default: the first one)
+      --plan <name>          Narrow export to one plan
+      --days <n>             Days of history for export (default 90, at most 366)
       --port <n>             Port for serve and demo
 `;
 
@@ -39,6 +43,8 @@ async function main(argv: string[]): Promise<number> {
       config: { type: "string", short: "c", default: "lapse.config.json" },
       project: { type: "string", short: "p" },
       port: { type: "string" },
+      plan: { type: "string" },
+      days: { type: "string" },
       "dry-run": { type: "boolean", default: false },
       digest: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -96,6 +102,17 @@ async function main(argv: string[]): Promise<number> {
       const s = summarize(a, day);
       const name = cfg?.name ?? project;
       process.stdout.write(toText({ project, name, day, findings: detect(a, day, config.thresholds, { quiet: quietDays(cfg?.quietPeriods ?? []) }), summary: s }));
+      return 0;
+    }
+    case "export": {
+      const config = loadConfig(values.config!);
+      const project = pickProject(config, values.project);
+      const cfg = config.projects.find((p) => p.id === project);
+      const day = today(Date.now(), cfg?.timezone) - 1;
+      const days = exportDays(values.days);
+      let a = new Store(config.database).activity(project, day - days - 27);
+      if (values.plan) a = a.subset((_, info) => info.plan === values.plan);
+      process.stdout.write(toCsv(dailyRows(a, day, days)));
       return 0;
     }
     case "forget": {
