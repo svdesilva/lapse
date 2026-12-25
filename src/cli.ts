@@ -23,6 +23,8 @@ Usage
   lapse import <file.csv>    Load history: user_id,date[,account_id,plan] (date as YYYY-MM-DD)
   lapse report               Print this week's summary and findings
   lapse forget <user_id>     Delete everything stored about one user
+  lapse backup <file>        Write a consistent snapshot of the database, safe while serving
+  lapse restore <file>       Replace the database with a snapshot [--replace when it holds data]
   lapse demo                 Seed a synthetic product with an incident and open its dashboard
 
 Options
@@ -40,6 +42,7 @@ async function main(argv: string[]): Promise<number> {
       project: { type: "string", short: "p" },
       port: { type: "string" },
       "dry-run": { type: "boolean", default: false },
+      replace: { type: "boolean", default: false },
       digest: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "v", default: false },
@@ -105,6 +108,27 @@ async function main(argv: string[]): Promise<number> {
       const project = pickProject(config, values.project);
       const { days, users } = new Store(config.database).forget(project, userId);
       console.log(days + users === 0 ? `No data for ${userId} in ${project}.` : `Deleted ${userId} from ${project}: ${days} active days.`);
+      return 0;
+    }
+    case "backup": {
+      const file = rest[0];
+      if (!file) throw new Error("Give a file to write: lapse backup lapse-2026-12-25.db");
+      const config = loadConfig(values.config!);
+      const n = new Store(config.database).backup(file);
+      console.log(`Wrote ${file}: ${n.userDays} active days, ${n.users} users, ${n.alerts} alerts.`);
+      return 0;
+    }
+    case "restore": {
+      const file = rest[0];
+      if (!file) throw new Error("Give a backup to restore: lapse restore lapse-2026-12-25.db");
+      const config = loadConfig(values.config!);
+      const store = new Store(config.database);
+      const have = store.counts();
+      if (have.userDays + have.users + have.alerts > 0 && !values.replace) {
+        throw new Error(`${config.database} holds ${have.userDays} active days, ${have.users} users and ${have.alerts} alerts; pass --replace to overwrite them.`);
+      }
+      const n = store.restore(file);
+      console.log(`Restored ${file} into ${config.database}: ${n.userDays} active days, ${n.users} users, ${n.alerts} alerts.`);
       return 0;
     }
     case "demo":
