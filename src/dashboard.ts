@@ -5,7 +5,7 @@
 
 import { esc } from "./alerts/message.js";
 import { pct, fmt } from "./detect.js";
-import type { SentAlert } from "./store.js";
+import type { SentAlert, Snooze } from "./store.js";
 import type { Summary } from "./summary.js";
 import { isoDay, shortDay } from "./time.js";
 
@@ -13,6 +13,8 @@ export interface DashboardInput {
   project: { id: string; name: string };
   summary: Summary;
   alerts: SentAlert[];
+  /** Rules held back on purpose, shown so nobody wonders why an alert did not come. */
+  snoozes?: Snooze[] | undefined;
   /** Base URL the snippet should send to. */
   origin: string;
   writeKey?: string | undefined;
@@ -67,6 +69,7 @@ function filled(d: DashboardInput): string {
     <p class="change">${esc(s.change)} ${fmt(s.newUsersThisWeek)} new ${s.newUsersThisWeek === 1 ? "user" : "users"} this week.</p>
   </section>
   ${recent.length ? alertList(recent) : ""}
+  ${d.snoozes?.length ? snoozeList(d.snoozes) : ""}
   <section aria-labelledby="trend-h">
     <h2 id="trend-h">Stickiness, last 90 days</h2>
     ${trendChart(s)}
@@ -107,6 +110,21 @@ function alertList(alerts: SentAlert[]): string {
       </li>`,
       )
       .join("")}</ul>
+  </section>`;
+}
+
+function snoozeList(snoozes: Snooze[]): string {
+  return `<section class="snoozes" aria-labelledby="snoozes-h">
+    <h2 id="snoozes-h">Snoozed</h2>
+    <ul>${snoozes
+      .map(
+        (s) => `<li>
+        <strong>${esc(s.rule)}${s.key === "*" ? "" : ` · ${esc(s.key)}`}</strong>
+        <span>until ${esc(isoDay(s.until))}${s.reason ? ` · ${esc(s.reason)}` : ""}</span>
+      </li>`,
+      )
+      .join("")}</ul>
+    <p class="note">Held back with <code>lapse snooze</code>; the rule still runs and shows on this page.</p>
   </section>`;
 }
 
@@ -292,6 +310,9 @@ section{margin-top:44px}
 .alerts li{padding:2px 0 2px 14px;border-left:3px solid var(--warn);display:grid;gap:2px}
 .alerts li.critical{border-left-color:var(--crit)}
 .alerts span{color:var(--muted);font-size:15px}
+.snoozes ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.snoozes li{padding:2px 0 2px 14px;border-left:3px solid var(--muted);display:grid;gap:2px}
+.snoozes span{color:var(--muted);font-size:15px}
 .chart{margin:14px 0 0;position:relative}
 .chart svg{width:100%;height:auto;display:block;overflow:visible}
 .grid{stroke:var(--rule);stroke-width:1}

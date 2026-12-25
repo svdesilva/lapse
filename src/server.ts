@@ -117,6 +117,7 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
       plans,
       plan,
       alerts: store.recentAlerts(project.id),
+      snoozes: store.snoozes(project.id, day),
       origin: config.publicUrl ?? origin,
       writeKey: project.writeKey,
       projects: config.projects,

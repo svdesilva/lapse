@@ -9,6 +9,9 @@ import { overlapsQuiet } from "./quiet.js";
 import { shortDay } from "./time.js";
 
 export type Rule = "stickiness_drop" | "users_gone_quiet" | "users_slipping" | "account_drop" | "new_user_retention_drop";
+
+/** Every rule, most general first; also the order findings of equal severity are reported in. */
+export const RULES: readonly Rule[] = ["stickiness_drop", "users_gone_quiet", "users_slipping", "new_user_retention_drop", "account_drop"];
 export type Severity = "warn" | "critical";
 
 export interface Finding {
@@ -98,8 +101,7 @@ export function detect(a: Activity, endDay: number, overrides: Partial<Threshold
     ...newUserRetentionDrop(a, endDay, t, q),
     ...accountDrops(a, endDay, t, q),
   ];
-  const order: Rule[] = ["stickiness_drop", "users_gone_quiet", "users_slipping", "new_user_retention_drop", "account_drop"];
-  const rank = (f: Finding) => (f.severity === "critical" ? 0 : 10) + order.indexOf(f.rule);
+  const rank = (f: Finding) => (f.severity === "critical" ? 0 : 10) + RULES.indexOf(f.rule);
   return findings.sort((x, y) => rank(x) - rank(y));
 }
 

@@ -5,7 +5,7 @@ import type { Message } from "./alerts/message.js";
 import type { Config, ProjectConfig } from "./config.js";
 import { detect, type Finding } from "./detect.js";
 import { type QuietPeriod, quietDays, quietPeriodIn } from "./quiet.js";
-import type { Store } from "./store.js";
+import type { Snooze, Store } from "./store.js";
 import { summarize } from "./summary.js";
 import { today, weekday } from "./time.js";
 
@@ -25,8 +25,10 @@ export function channelsFor(config: Config, f: Fetch = fetch): Channel[] {
 export interface CheckResult {
   project: string;
   findings: Finding[];
-  /** Findings actually sent after removing repeats. */
+  /** Findings actually sent after removing repeats and snoozed rules. */
   sent: Finding[];
+  /** Findings held back by a snooze, with the snooze that held each. */
+  snoozed: { finding: Finding; snooze: Snooze }[];
   digest: boolean;
   /** Set when the week touches a quiet period, so no alerts were raised. */
   quiet?: QuietPeriod;
@@ -54,11 +56,18 @@ export async function checkProject(
   const periods = project.quietPeriods ?? [];
   const findings = detect(activity, endDay, config.thresholds, { quiet: quietDays(periods) });
   const quiet = quietPeriodIn(periods, endDay - 6, endDay);
-  const sent = findings.filter((f) => isNew(store, project.id, f, endDay, config.schedule.cooldownDays));
+  const snoozes = store.snoozes(project.id, endDay);
+  const snoozed: CheckResult["snoozed"] = [];
+  const sent: Finding[] = [];
+  for (const f of findings) {
+    const snooze = snoozeFor(snoozes, f);
+    if (snooze) snoozed.push({ finding: f, snooze });
+    else if (isNew(store, project.id, f, endDay, config.schedule.cooldownDays)) sent.push(f);
+  }
   const digest =
     opts.forceDigest === true ||
     (config.schedule.digestWeekday !== null && weekday(endDay + 1) === config.schedule.digestWeekday);
-  const result: CheckResult = { project: project.id, findings, sent, digest, errors: [], ...(quiet ? { quiet } : {}) };
+  const result: CheckResult = { project: project.id, findings, sent, snoozed, digest, errors: [], ...(quiet ? { quiet } : {}) };
   if (sent.length === 0 && !digest) return result;
 
   const message: Message = {
@@ -82,6 +91,11 @@ export async function checkProject(
   // turn into a daily flood on the channels that work.
   if (result.errors.length < channels.length) for (const f of sent) store.recordAlert(project.id, f, endDay);
   return result;
+}
+
+/** The snooze that holds a finding back: one for its exact key, else one for every key of its rule. */
+export function snoozeFor(snoozes: readonly Snooze[], f: Pick<Finding, "rule" | "key">): Snooze | undefined {
+  return snoozes.find((s) => s.rule === f.rule && s.key === f.key) ?? snoozes.find((s) => s.rule === f.rule && s.key === "*");
 }
 
 function isNew(store: Store, project: string, f: Finding, day: number, cooldownDays: number): boolean {
