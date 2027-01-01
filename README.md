@@ -4,7 +4,7 @@
 
 It is self-hosted, has no runtime dependencies beyond Node 22, and stores one row per user per active day. No clickstream, no session replay.
 
-**Try it in your browser:** [lapse-demo.netlify.app](https://lapse-demo.netlify.app/) runs lapse's own detection code on a synthetic product. Pick a week (a regression, regulars slipping, a holiday), change the data or the thresholds, and see the Slack, email and text alerts it would send. (Suggested Netlify site name; the live URL may differ.)
+**Try it in your browser:** [lapse-m48t.netlify.app](https://lapse-m48t.netlify.app/) runs lapse's own detection code on a synthetic product. Pick a week (a regression, regulars slipping, a holiday), change the data or the thresholds, and see the Slack, email and text alerts it would send. (Suggested Netlify site name; the live URL may differ.)
 
 ![The lapse dashboard for a synthetic product during a regression](docs/img/dashboard-light.png)
 
