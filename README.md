@@ -4,6 +4,8 @@
 
 It is self-hosted, has no runtime dependencies beyond Node 22, and stores one row per user per active day. No clickstream, no session replay.
 
+**Try it in your browser:** [lapse-demo.netlify.app](https://lapse-demo.netlify.app/) runs lapse's own detection code on a synthetic product. Pick a week (a regression, regulars slipping, a holiday), change the data or the thresholds, and see the Slack, email and text alerts it would send. (Suggested Netlify site name; the live URL may differ.)
+
 ![The lapse dashboard for a synthetic product during a regression](docs/img/dashboard-light.png)
 
 ## Why
@@ -141,6 +143,18 @@ npm run bench       # accuracy on synthetic products
 ```
 
 The code is small on purpose: [`metrics.ts`](src/metrics.ts) (pure functions), [`detect.ts`](src/detect.ts) (rules), [`check.ts`](src/check.ts) (dedupe and delivery), [`server.ts`](src/server.ts) (HTTP on `node:http`), [`dashboard.ts`](src/dashboard.ts) (server-rendered HTML). Planned work is in [`.github/BACKLOG.md`](.github/BACKLOG.md).
+
+## Website
+
+The landing page and live demo live in [`site/`](site/). The demo bundles the real modules from `src/` (seed, metrics, detect, summary, quiet periods and the alert renderers) into `site/lapse-demo.js` with esbuild, a dev dependency only, so nothing is re-implemented for the browser.
+
+```bash
+npm run site:build    # bundle src/ into site/lapse-demo.js
+npm run site:serve    # build, then serve site/ at http://localhost:8080
+npm run site:test     # check the bundle gives the same findings, summary and messages as the library
+```
+
+Netlify deploys it from [`netlify.toml`](netlify.toml): base directory empty (repo root), build command `npm ci && npm run site:build`, publish directory `site`. Builds are skipped when nothing under `site/`, `src/` or the package files changed. The page makes no third-party requests; fonts are self-hosted.
 
 ## License
 
