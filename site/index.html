@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>lapse · Know when people stop coming back</title>
 <meta name="description" content="Self-hosted stickiness alerts for the apps you launch. lapse watches DAU/MAU, tells you by Slack, email or text when regular users go quiet, accounts pull back or new users stop returning, and names who. Try the live demo in your browser.">
-<meta name="theme-color" content="#0f1413">
+<meta name="theme-color" content="#0d0c0b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f2ec" media="(prefers-color-scheme: light)">
 <meta name="color-scheme" content="dark light">
 <link rel="canonical" href="https://lapse-demo.netlify.app/">
 <meta property="og:type" content="website">
@@ -13,13 +14,12 @@
 <meta property="og:title" content="lapse: know when people stop coming back">
 <meta property="og:description" content="Stickiness alerts for the apps you launch. Self-hosted, zero runtime dependencies. Watch the real detection rules run on a synthetic product, in your browser.">
 <meta name="twitter:card" content="summary">
-<link rel="preload" href="fonts/fraunces-var.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23101716%22/%3E%3Cpath d=%22M6 11c4 0 5 10 10 10s6-6 10-6%22 stroke=%22%234fd1c5%22 stroke-width=%223.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23161513%22/%3E%3Ctext x=%2216%22 y=%2221.5%22 text-anchor=%22middle%22 font-family=%22ui-serif,New York,Georgia,serif%22 font-size=%2215%22 font-weight=%22500%22 fill=%22%23f5f5f7%22%3ES%3Ctspan font-style=%22italic%22 fill=%22%23e2649d%22%3Ed%3C/tspan%3ES%3C/text%3E%3C/svg%3E">
 <script>
   // Apply the saved theme before first paint (dark unless the visitor chose light).
   try { const t = localStorage.getItem("lapse-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
 </script>
+<link rel="stylesheet" href="sds.css">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="lapse-demo.js">
 <script type="application/ld+json">
@@ -28,35 +28,37 @@
 </head>
 <body>
 <a class="skip" href="#demo">Skip to the demo</a>
-<div class="grain" aria-hidden="true"></div>
 
-<header class="top">
-  <a class="brand" href="https://github.com/svdesilva/lapse"><span class="mark" aria-hidden="true"></span>lapse</a>
-  <span class="crumb">Stickiness alerts</span>
-  <nav class="links" aria-label="lapse">
-    <a href="#how">How it works</a>
-    <a href="#deploy" class="wide-only">Deploy</a>
-    <a href="https://github.com/svdesilva/lapse">GitHub</a>
-    <button type="button" class="theme" id="theme" aria-label="Switch to light mode" title="Light or dark">
-      <span class="sun" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></span>
+<header class="sds-header">
+  <div class="wrap">
+    <a class="monogram" href="https://sandeshdesilva.com" aria-label="Sandesh de Silva">S<em>d</em>S</a>
+    <span class="slash" aria-hidden="true">/</span>
+    <a class="project" href="https://github.com/svdesilva/lapse">lapse</a>
+    <nav class="sds-nav" aria-label="lapse">
+      <a href="#how">How it works</a>
+      <a href="#deploy" class="hide-sm">Deploy</a>
+      <a href="https://github.com/svdesilva/lapse" class="hide-sm">GitHub</a>
+      <button type="button" class="theme-toggle" id="theme" aria-label="Switch to light mode" title="Light or dark">
+        <span class="sun" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg></span>
       <span class="moon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" fill="currentColor"/></svg></span>
-    </button>
-  </nav>
+      </button>
+    </nav>
+  </div>
 </header>
 
-<main>
+<main class="wrap">
   <div class="hero">
     <section class="intro">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Self-hosted · zero runtime dependencies</p>
-      <h1>Know when people stop <em>coming back.</em></h1>
-      <p class="lede">lapse watches the stickiness of an app you launched and sends a short Slack, email or text message when it changes: stickiness falls, regular users go quiet, a big account pulls back, or new signups stop returning. Then it tells you who.</p>
-      <div class="cta">
+      <p class="eyebrow rise">Stickiness alerts · self-hosted</p>
+      <h1 class="rise d1">Know when people stop <em>coming back</em><span class="stop">.</span></h1>
+      <p class="lede rise d2">I built lapse to watch the stickiness of an app after launch. It sends one short Slack, email or text message when regular users go quiet, a big account pulls back, or new signups stop returning. Then it tells you who.</p>
+      <div class="cta rise d3">
         <a class="btn primary" href="#demo">Try the live demo</a>
         <a class="btn" href="#deploy">Deploy your own</a>
       </div>
     </section>
 
-    <ol class="steps" aria-label="How lapse works">
+    <ol class="steps glass sm" aria-label="How lapse works">
       <li><span class="n">1</span><span><strong>Add one line.</strong> A snippet or one API call records that a user was active today. One row per user per day; no clickstream.</span></li>
       <li><span class="n">2</span><span><strong>It checks every morning.</strong> This week against your own history, with size and significance guards, so ordinary wobble stays quiet.</span></li>
       <li><span class="n">3</span><span><strong>You hear who.</strong> The regulars who went quiet, the accounts pulling back, the plan where the fall is steepest.</span></li>
@@ -65,7 +67,7 @@
 
   <section class="demo" id="demo" aria-labelledby="demo-h" tabindex="-1">
     <div class="demo-head">
-      <h2 class="h2" id="demo-h">The real rules, on a <em>synthetic</em> product</h2>
+      <h2 class="h2" id="demo-h">The real rules, on a <em>synthetic</em> product<span class="stop">.</span></h2>
       <p class="sub">Fieldnotes is made up: by default 1,500 users across Free, Pro and Team accounts, 120 days of activity. Your browser runs lapse's own seed, metrics and detection code on it, the same modules the server uses. Pick a week, change the data or the thresholds, and watch what lapse would send.</p>
     </div>
 
@@ -75,11 +77,11 @@
     <p class="scenario-blurb" id="blurb"></p>
 
     <div class="layout">
-      <section class="result card" id="result" aria-live="polite" aria-busy="true" aria-labelledby="headline">
-        <div class="tile" id="tile">
+      <section class="result glass pad" id="result" aria-live="polite" aria-busy="true" aria-labelledby="headline">
+        <div class="tile panel" id="tile">
           <div class="tile-head">
             <p class="kicker">Fieldnotes · week through <span id="through">29 Nov</span></p>
-            <p class="status" id="status">…</p>
+            <p class="status pill" id="status">…</p>
           </div>
           <p class="headline" id="headline">Running lapse on the sample data.</p>
           <p class="change" id="change"></p>
@@ -141,7 +143,7 @@
         </section>
       </section>
 
-      <aside class="controls card" aria-labelledby="ctl-h">
+      <aside class="controls glass pad" aria-labelledby="ctl-h">
         <h3 class="h" id="ctl-h">Try it</h3>
         <p class="data-line" id="data-line"></p>
 
@@ -152,7 +154,7 @@
           <label class="slider" id="drop-row"><span class="sl-label">Size of the drop <output id="drop-out" for="drop"></output></span>
             <input type="range" id="drop" name="drop" min="0" max="100" step="5" value="100"></label>
           <label class="check" id="quiet-row"><input type="checkbox" id="mark-quiet" name="markQuiet" checked><span>Tell lapse about the holiday (a <code>quietPeriods</code> entry)</span></label>
-          <button type="button" class="btn small" id="resample">Another sample <span class="seed" id="seed-out"></span></button>
+          <button type="button" class="btn sm" id="resample">Another sample <span class="seed" id="seed-out"></span></button>
         </form>
 
         <div class="th-head">
@@ -175,30 +177,30 @@
   </section>
 
   <section class="how" id="how" aria-labelledby="how-h">
-    <h2 class="h2" id="how-h">Small on <em>purpose</em></h2>
+    <h2 class="h2" id="how-h">Small on <em>purpose</em><span class="stop">.</span></h2>
     <div class="grid">
-      <article class="feature">
+      <article class="feature glass sm">
         <h3>One number that matters</h3>
         <p><strong>Stickiness</strong>: on a typical day last week, what share of this month's users came back. Average daily actives over 7 days divided by actives over 28, so every window holds four of each weekday.</p>
       </article>
-      <article class="feature">
+      <article class="feature glass sm">
         <h3>Judged against you</h3>
         <p>Each rule compares this week with your own last 4 to 8 weeks and fires only when a change is both large and unusual. On 120 healthy synthetic weeks, 115 sent nothing at all.</p>
       </article>
-      <article class="feature">
+      <article class="feature glass sm">
         <h3>Names, not charts</h3>
         <p>Every alert says who: up to ten regulars who went quiet, the accounts that pulled back and the plan with the steepest fall, so the next step is a message, not a dashboard safari.</p>
       </article>
-      <article class="feature">
+      <article class="feature glass sm">
         <h3>Almost nothing stored</h3>
         <p>An id you choose, the days it was active, and optionally an account and a plan. No page views, no IP addresses, no cookies. <code>lapse forget</code> removes a user in one call.</p>
       </article>
     </div>
   </section>
 
-  <section class="deploy card" id="deploy" aria-labelledby="deploy-h">
+  <section class="deploy glass pad" id="deploy" aria-labelledby="deploy-h">
     <div>
-      <h2 class="h2" id="deploy-h">Deploy <em>your own</em></h2>
+      <h2 class="h2" id="deploy-h">Deploy <em>your own</em><span class="stop">.</span></h2>
       <p class="sub">lapse is one Node 22 process and one SQLite file. Run it on any box with a disk, or from the Docker image, then add the snippet to your app.</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/svdesilva/lapse#run-it">Read the setup guide</a>
@@ -216,9 +218,15 @@ node dist/bin.js serve</code></pre>
   </section>
 </main>
 
-<footer>
-  <p>Built by <a href="https://sandeshdesilva.com">Sandesh de Silva</a>. lapse is MIT-licensed; the source is on <a href="https://github.com/svdesilva/lapse">GitHub</a>.</p>
-  <p>All data on this page is synthetic and generated in your browser. This page makes no network requests beyond its own files.</p>
+<footer class="sds-footer">
+  <div class="wrap">
+    <p class="foot-note">All data on this page is synthetic and generated in your browser. This page makes no network requests beyond its own files. lapse is MIT-licensed.</p>
+    <a class="sig" href="https://sandeshdesilva.com">Sandesh <em>de</em> Silva<span class="stop">.</span></a>
+    <a href="https://github.com/svdesilva/lapse">GitHub</a>
+    <a href="https://velvetrope.netlify.app">velvetrope</a>
+    <a href="https://celesta-studio.netlify.app">celesta</a>
+    <span class="route">VIE → ATL SFO OXF</span>
+  </div>
 </footer>
 
 <script type="module" src="app.js"></script>
