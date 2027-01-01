@@ -14,7 +14,7 @@ function setupTheme() {
   const sync = () => {
     const dark = document.documentElement.dataset.theme !== "light";
     btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
-    document.querySelector('meta[name="theme-color"]').content = dark ? "#0f1413" : "#eef4f2";
+    for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = dark ? "#0d0c0b" : "#f4f2ec";
   };
   btn.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
@@ -124,7 +124,10 @@ function render(r) {
   const s = r.summary;
   const n = r.findings.length;
   const critical = r.findings.some((f) => f.severity === "critical");
-  document.body.dataset.state = r.quiet && r.holiday ? "held" : n === 0 ? "calm" : critical ? "critical" : "warn";
+  const st = r.quiet && r.holiday ? "held" : n === 0 ? "calm" : critical ? "critical" : "warn";
+  document.body.dataset.state = st;
+  // Severity is data, so it gets a functional colour; everything else stays ink, grey and magenta.
+  $("status").className = `status pill ${{ held: "info", calm: "good", critical: "bad", warn: "warn" }[st]}`;
   $("through").textContent = r.through;
   $("status").textContent = r.quiet ? "Quiet period · alerts held" : n === 0 ? "No alert" : `${n} ${n === 1 ? "alert" : "alerts"}`;
   $("headline").textContent = s.headline;
@@ -151,7 +154,7 @@ function renderChart(c) {
   svg.setAttribute("aria-label", c.label);
   const L = c.pad.l, R = c.width - c.pad.r, T = c.pad.t, B = c.height - c.pad.b;
   const parts = [
-    `<defs><linearGradient id="area-grad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="stop-a"/><stop offset="1" class="stop-b"/></linearGradient></defs>`,
+    `<defs><linearGradient id="area-grad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="stop-a"/><stop offset="1" class="stop-b"/></linearGradient><clipPath id="week-clip"><rect x="${c.week.x}" y="0" width="${c.week.w}" height="${c.height}"/></clipPath></defs>`,
   ];
   if (c.holiday) parts.push(`<rect class="holiday" x="${c.holiday.x}" y="${T}" width="${c.holiday.w}" height="${B - T}" rx="6"/><text class="lab" x="${c.holiday.x + c.holiday.w / 2}" y="${T - 4}" text-anchor="middle">holiday</text>`);
   parts.push(`<rect class="week" x="${c.week.x}" y="${T}" width="${c.week.w}" height="${B - T}" rx="6"/>`);
@@ -160,6 +163,7 @@ function renderChart(c) {
   parts.push(`<path class="area" d="${c.area}"/>`);
   if (c.avg > 0) parts.push(`<line class="avg" x1="${L}" x2="${R}" y1="${c.avgY}" y2="${c.avgY}"/><text class="lab avg-lab" x="${L + 6}" y="${c.avgY - 7}">8-week average ${pct(c.avg)}</text>`);
   parts.push(`<path class="line" d="${c.path}"/>`);
+  parts.push(`<path class="line hot" d="${c.path}" clip-path="url(#week-clip)"/>`); // this week, in magenta
   parts.push(`<line class="cursor" x1="-10" x2="-10" y1="${T}" y2="${B}"/>`);
   parts.push(`<circle class="dot" cx="${c.last.x}" cy="${c.last.y}" r="5"/>`);
   parts.push(`<rect class="hit" x="${L}" y="${T}" width="${R - L}" height="${B - T}"/>`);
@@ -197,7 +201,8 @@ function renderRules(r) {
     .map((x) => {
       const cls = held ? "held" : x.fired ?? "ok";
       const tag = held ? "Held" : x.fired === "critical" ? "Critical" : x.fired === "warn" ? "Warning" : "No alert";
-      return `<li class="${cls}"><span class="pip" aria-hidden="true"></span><span class="rn">${esc(x.label)}</span><span class="tag">${tag}</span></li>`;
+      const pill = { held: "info", critical: "bad", warn: "warn", ok: "quiet" }[cls];
+      return `<li class="${cls}"><span class="rn">${esc(x.label)}</span><span class="pill ${pill}">${tag}</span></li>`;
     })
     .join("");
   $("send-sub").textContent = held
