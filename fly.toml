@@ -1,0 +1,29 @@
+# Fly.io: see docs/deploy/fly.md. Change `app` to a name of your own.
+app = "lapse-example"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  LAPSE_PROJECT_ID = "app"
+
+# SQLite lives on a volume; create it once with `fly volumes create lapse_data --size 1`.
+[mounts]
+  source = "lapse_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # The daily check runs inside the server, so keep one machine running.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
