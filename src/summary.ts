@@ -5,6 +5,7 @@ import { pct, fmt } from "./detect.js";
 import {
   type AccountHealth,
   type Cohort,
+  type FeatureUsage,
   type Habit,
   type RetentionCurve,
   type StickinessPoint,
@@ -12,6 +13,7 @@ import {
   cohorts,
   dailyStickiness,
   drift,
+  featureUsage,
   newUsers,
   retentionCurve,
   stickinessAt,
@@ -33,6 +35,8 @@ export interface Summary {
   cohorts: Cohort[];
   /** Average retention by week since signup, with the latest measurable cohort overlaid. */
   retentionCurve: RetentionCurve;
+  /** Reach and stickiness per feature, widest reach first. Empty when no event names a feature. */
+  features: FeatureUsage[];
   /** "On a typical day last week, 31% of this month's users came back." */
   headline: string;
   /** "Down 4.0 points on the week before." */
@@ -57,6 +61,7 @@ export function summarize(a: Activity, day: number, segment?: string): Summary {
     accounts: accountHealth(a, day),
     cohorts: recent,
     retentionCurve: retentionCurve(recent),
+    features: featureUsage(a, day),
     headline: headline(now, segment),
     change: change(now, weekAgo),
   };
