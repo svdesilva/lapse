@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountHealth, cohorts, drift, habits, newUsers, stickinessAt, weeklyStickiness } from "../src/metrics.js";
+import { accountHealth, cohorts, drift, featureUsage, habits, newUsers, stickinessAt, weeklyStickiness } from "../src/metrics.js";
 import { activity, range } from "./helpers.js";
 
 const END = 1000;
@@ -82,5 +82,35 @@ describe("accountHealth", () => {
     const [worst, other] = accountHealth(a, END);
     expect(worst).toMatchObject({ accountId: "acme", current: 1, baseline: 4, change: -0.75, seats: 4 });
     expect(other).toMatchObject({ accountId: "beta", change: 0 });
+  });
+});
+
+describe("featureUsage", () => {
+  it("gives reach against monthly actives and stickiness against the feature's own monthly users", () => {
+    // Four monthly actives. "export" is used by two of them, one every day of the last week.
+    const a = activity({ u1: range(73, 100), u2: [80], u3: [99], u4: [60, 90] });
+    for (const d of range(94, 100)) a.addFeature("u1", "export", d);
+    a.addFeature("u2", "export", 80);
+    a.addFeature("u3", "search", 99);
+    a.addFeature("u4", "search", 60); // outside the 28-day window
+    const usage = featureUsage(a, 100);
+    expect(usage.map((f) => f.feature)).toEqual(["export", "search"]);
+    expect(usage[0]).toMatchObject({ users: 2, reach: 2 / 4, avgDau: 1, stickiness: 1 / 2 });
+    expect(usage[1]).toMatchObject({ users: 1, reach: 1 / 4, stickiness: 1 / 7 });
+  });
+
+  it("drops features with no use in the window and is empty without features", () => {
+    const a = activity({ u1: [10, 100] });
+    expect(featureUsage(a, 100)).toEqual([]);
+    a.addFeature("u1", "old", 10);
+    expect(featureUsage(a, 100)).toEqual([]);
+  });
+
+  it("follows a subset of users", () => {
+    const a = activity({ u1: [100], u2: [100] }, { u1: { plan: "Pro" }, u2: { plan: "Free" } });
+    a.addFeature("u1", "export", 100);
+    a.addFeature("u2", "export", 100);
+    const pro = a.subset((_, info) => info.plan === "Pro");
+    expect(featureUsage(pro, 100)).toEqual([expect.objectContaining({ feature: "export", users: 1, reach: 1 })]);
   });
 });

@@ -12,6 +12,7 @@
 - A website with a live demo in `site/`, deployed by Netlify from `netlify.toml`: the real seed, metrics, detection and alert renderers bundled for the browser (`npm run site:build`), with scenarios, data and threshold controls, Slack/email/text previews and a parity test against the library (`npm run site:test`, run in CI).
 - `seed({ incidentScale })` sets how hard the synthetic incident hits, from 0 (none) to 1 (the default; output unchanged).
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
+- Optional `feature` on events (`lapse.push(["feature", name])` in the browser, `{ feature }` in the client): per-feature reach (share of monthly actives) and stickiness in the summary API (`features`) and a "Which features people use" dashboard section. Stored as one row per user per feature per day; `forget` removes these rows too.
 
 ### Changed
 - Site: a bold ultraviolet hue of its own for the page, glass, accent and the field of light, so it stands apart from the other SdS sites. The shared `sds-field.js` now takes its colours from `--field-base` and `--field-rose`.
