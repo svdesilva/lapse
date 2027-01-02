@@ -115,7 +115,8 @@ export function parseConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env):
     database: env.LAPSE_DATABASE || (typeof c.database === "string" ? c.database : DEFAULTS.database),
     publicUrl: typeof c.publicUrl === "string" ? c.publicUrl.replace(/\/$/, "") : undefined,
     adminToken: typeof c.adminToken === "string" && c.adminToken ? c.adminToken : undefined,
-    port: env.LAPSE_PORT ? Number(env.LAPSE_PORT) : typeof c.port === "number" ? c.port : DEFAULTS.port,
+    // PORT is what Render, Railway and most hosts inject; LAPSE_PORT still wins.
+    port: env.LAPSE_PORT ? Number(env.LAPSE_PORT) : env.PORT ? Number(env.PORT) : typeof c.port === "number" ? c.port : DEFAULTS.port,
     host: env.LAPSE_HOST || (typeof c.host === "string" ? c.host : DEFAULTS.host),
     schedule,
     ingestPerMinute: typeof c.ingestPerMinute === "number" && c.ingestPerMinute >= 0 ? c.ingestPerMinute : 600,
