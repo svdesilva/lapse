@@ -14,6 +14,7 @@
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
 - Deploy guides and config files for Fly.io (`fly.toml`), Render (`render.yaml`) and Railway (`railway.json`) in `docs/deploy/`. The Docker image now ships a default config, `deploy/lapse.config.json`, that reads the project, keys, public URL and Slack webhook from environment variables, so a host needs no mounted file. `scripts/deploy-smoke.sh` runs the image as each host does and CI runs it.
 - Optional `feature` on events (`lapse.push(["feature", name])` in the browser, `{ feature }` in the client): per-feature reach (share of monthly actives) and stickiness in the summary API (`features`) and a "Which features people use" dashboard section. Stored as one row per user per feature per day; `forget` removes these rows too.
+- Dashboard retention curve: the average share of signups active in each week after joining (pooled across earlier cohorts, weighted by size), with the newest cohort that has a finished first week drawn over it. The summary API returns it as `retentionCurve`, and `retentionCurve()` is exported.
 
 ### Changed
 - lapse listens on `PORT` when `LAPSE_PORT` is not set, as Render and Railway expect.
