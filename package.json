@@ -32,6 +32,10 @@
     "dist",
     "public"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "engines": {
     "node": ">=22.13"
   },
