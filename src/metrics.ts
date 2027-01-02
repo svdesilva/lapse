@@ -89,6 +89,51 @@ export function cohorts(a: Activity, endDay: number, weeks = 8, horizon = 6): Co
   return out;
 }
 
+export interface RetentionCurve {
+  /**
+   * `average[k]` is the share of earlier signups active in week k, pooled across every
+   * cohort that has finished week k (weighted by cohort size). Week 0 is 1 by definition.
+   * `null` where no earlier cohort has finished that week.
+   */
+  average: (number | null)[];
+  /** How many cohorts and users each average point pools. */
+  pooled: { cohorts: number; users: number }[];
+  /**
+   * The newest cohort with a finished week 1, with its own curve (week 0 first), so it
+   * can be read against the average. It is left out of the average.
+   */
+  latest?: { start: number; size: number; retention: (number | null)[] } | undefined;
+}
+
+/** The average retention curve across cohorts, with the newest measurable cohort apart. */
+export function retentionCurve(list: readonly Cohort[]): RetentionCurve {
+  const horizon = list[0]?.retention.length ?? 0;
+  const latestIndex = list.findLastIndex((c) => c.size > 0 && c.retention[0] !== null && c.retention[0] !== undefined);
+  const earlier = latestIndex === -1 ? [] : list.slice(0, latestIndex).filter((c) => c.size > 0);
+  const average: (number | null)[] = [earlier.length ? 1 : null];
+  const pooled = [{ cohorts: earlier.length, users: earlier.reduce((n, c) => n + c.size, 0) }];
+  for (let k = 0; k < horizon; k++) {
+    let kept = 0;
+    let users = 0;
+    let cohorts = 0;
+    for (const c of earlier) {
+      const r = c.retention[k];
+      if (r === null || r === undefined) continue;
+      kept += r * c.size;
+      users += c.size;
+      cohorts++;
+    }
+    average.push(users ? kept / users : null);
+    pooled.push({ cohorts, users });
+  }
+  const latest = latestIndex === -1 ? undefined : list[latestIndex]!;
+  return {
+    average,
+    pooled,
+    latest: latest && { start: latest.start, size: latest.size, retention: [1, ...latest.retention] },
+  };
+}
+
 export interface Habit {
   userId: string;
   /** Average active days per week over the four weeks before the last one. */

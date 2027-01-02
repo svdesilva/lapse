@@ -12,10 +12,14 @@
 - A website with a live demo in `site/`, deployed by Netlify from `netlify.toml`: the real seed, metrics, detection and alert renderers bundled for the browser (`npm run site:build`), with scenarios, data and threshold controls, Slack/email/text previews and a parity test against the library (`npm run site:test`, run in CI).
 - `seed({ incidentScale })` sets how hard the synthetic incident hits, from 0 (none) to 1 (the default; output unchanged).
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
+- Deploy guides and config files for Fly.io (`fly.toml`), Render (`render.yaml`) and Railway (`railway.json`) in `docs/deploy/`. The Docker image now ships a default config, `deploy/lapse.config.json`, that reads the project, keys, public URL and Slack webhook from environment variables, so a host needs no mounted file. `scripts/deploy-smoke.sh` runs the image as each host does and CI runs it.
 - Optional `feature` on events (`lapse.push(["feature", name])` in the browser, `{ feature }` in the client): per-feature reach (share of monthly actives) and stickiness in the summary API (`features`) and a "Which features people use" dashboard section. Stored as one row per user per feature per day; `forget` removes these rows too.
+- Dashboard retention curve: the average share of signups active in each week after joining (pooled across earlier cohorts, weighted by size), with the newest cohort that has a finished first week drawn over it. The summary API returns it as `retentionCurve`, and `retentionCurve()` is exported.
 - Release workflow: pushing a `v*` tag publishes `@svdesilva/lapse` to npm with trusted publishing (OIDC, no stored token) and provenance, once the `NPM_PUBLISH` repository variable is `true`. `scripts/release-check.ts` refuses a tag that disagrees with `package.json` or `CHANGELOG.md`, or a package with runtime dependencies; the type check, tests, build and a CLI smoke test run before publishing. Setup in `docs/releasing.md`.
 
 ### Changed
+- lapse listens on `PORT` when `LAPSE_PORT` is not set, as Render and Railway expect.
+- The Docker image starts as root only to make a root-owned `/data` volume (as Fly.io, Render and Railway mount them) writable, then runs lapse as `node`. Before, lapse could not open its database on those volumes.
 - Site: a bold ultraviolet hue of its own for the page, glass, accent and the field of light, so it stands apart from the other SdS sites. The shared `sds-field.js` now takes its colours from `--field-base` and `--field-rose`.
 
 ## [0.1.0] - 2026-12-09

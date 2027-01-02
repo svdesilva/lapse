@@ -43,6 +43,8 @@ Users are grouped by the week they first appeared. **Week-k retention** is the s
 
 The alert compares week-1 retention of the latest complete cohort with the previous four, using a two-proportion z-test against the pooled earlier cohorts.
 
+The dashboard draws the **average retention curve**: for each week k, the share of earlier signups active in week k, pooled across every cohort that has finished that week and weighted by cohort size, starting from 100% at signup. The newest cohort with a finished week 1 is drawn over it and left out of the average, so you can see at a glance whether the latest signups are holding up. Later points pool fewer cohorts (week 6 often only one), so read the tail with care. `GET /v1/projects/:id/summary` returns the same numbers as `retentionCurve`.
+
 ## Features
 
 Events can name a `feature` (up to 60 characters). lapse keeps one row per user per feature per day, alongside the active day, and reports for each feature:
