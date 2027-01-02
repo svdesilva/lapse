@@ -46,6 +46,16 @@ lapse sends through Twilio's Messages API. By default it only texts when at leas
 
 lapse POSTs JSON with `project`, `name`, `day`, `subject`, `headline`, `findings` and `url`, with `Authorization: Bearer <secret>` when `secret` is set. Use it for PagerDuty or your own automation; Teams and Discord have their own presets above.
 
+## Check a channel before you need it
+
+```console
+$ lapse ping
+slack: ok
+email: failed: POST api.resend.com failed with 401: {"message":"API key is invalid"}
+```
+
+`lapse ping` sends one sample message, titled "Test alert from lapse ping" and carrying both a critical and a warning finding, a list of people and the dashboard link, to every configured channel, then exits 1 if any of them failed. Nothing is recorded, so it never affects cooldowns. `--channel slack` pings one channel; `-p <id>` picks the project whose name and time zone the sample uses. SMS gets the sample too, since the critical finding passes `criticalOnly`.
+
 ## When messages go out
 
 - Every day at `schedule.hourUtc`, lapse checks the week ending yesterday (in the project's `timezone`, UTC by default) and sends **new** findings. The same rule and key is not repeated for `cooldownDays` unless a warning becomes critical.

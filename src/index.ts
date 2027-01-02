@@ -6,6 +6,7 @@ export { dailyRows, toCsv, exportDays, CSV_HEADER, DEFAULT_EXPORT_DAYS, MAX_EXPO
 export { Store, type Snooze, type TrackInput, type SentAlert } from "./store.js";
 export { createApp, listen, parseEvent } from "./server.js";
 export { checkAll, checkProject, channelsFor, snoozeFor, type CheckResult } from "./check.js";
+export { ping, sampleMessage, type PingResult } from "./ping.js";
 export { loadConfig, parseConfig, type Config, type ProjectConfig } from "./config.js";
 export * from "./alerts/channels.js";
 export { toText, toSlack, toTeams, toDiscord, toSms, toEmailHtml, subject, type Message } from "./alerts/message.js";
