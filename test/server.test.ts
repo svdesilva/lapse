@@ -133,15 +133,57 @@ describe("forgetting a user", () => {
   it("deletes every row for that user and nobody else, behind the admin token", async () => {
     const { store, handle } = app("s3cret-token");
     const auth = { authorization: "Bearer s3cret-token" };
-    await handle(post({ key: "wk_web_123456", events: [{ userId: "gone@example.com", plan: "Pro" }, { userId: "stays" }] }));
+    await handle(post({ key: "wk_web_123456", events: [{ userId: "gone@example.com", plan: "Pro", feature: "export" }, { userId: "stays", feature: "export" }] }));
     const url = "http://lapse.test/v1/projects/web/users/" + encodeURIComponent("gone@example.com");
     expect((await handle(new Request(url, { method: "DELETE" }))).status).toBe(401);
     const res = await handle(new Request(url, { method: "DELETE", headers: auth }));
-    expect(await res.json()).toEqual({ project: "web", userId: "gone@example.com", removed: true, rows: { days: 1, users: 1 } });
+    expect(await res.json()).toEqual({ project: "web", userId: "gone@example.com", removed: true, rows: { days: 1, users: 1, features: 1 } });
     const a = store.activity("web");
     expect([...a.users.keys()]).toEqual(["stays"]);
+    expect([...a.features.get("export")!.get(dayOf(NOW))!]).toEqual(["stays"]);
     const again = await handle(new Request(url, { method: "DELETE", headers: auth }));
     expect(((await again.json()) as { removed: boolean }).removed).toBe(false);
+  });
+});
+
+describe("features", () => {
+  it("stores the feature with the active day and reports reach on the summary and dashboard", async () => {
+    const { store, handle } = app();
+    const yesterday = NOW - DAY_MS;
+    await handle(
+      post({
+        key: "wk_web_123456",
+        events: [
+          { userId: "u1", plan: "Pro", feature: "export", timestamp: yesterday },
+          { userId: "u1", plan: "Pro", feature: "export", timestamp: yesterday },
+          { userId: "u2", plan: "Free", feature: "search", timestamp: yesterday },
+          { userId: "u3", plan: "Free", timestamp: yesterday },
+          { userId: "u4", feature: "x".repeat(61) },
+        ],
+      }),
+    ).then(async (res) => expect(await res.json()).toEqual({ accepted: 4, rejected: [{ index: 4, reason: "feature must be a string up to 60 characters" }] }));
+
+    const a = store.activity("web");
+    expect(a.byUser.get("u1")!.size).toBe(1);
+    expect([...a.features.get("export")!.get(dayOf(yesterday))!]).toEqual(["u1"]);
+
+    const summary = (await (await handle(new Request("http://lapse.test/v1/projects/web/summary"))).json()) as { features: { feature: string; users: number; reach: number }[] };
+    expect(summary.features.map((f) => [f.feature, f.users, +f.reach.toFixed(3)])).toEqual([
+      ["export", 1, 0.333],
+      ["search", 1, 0.333],
+    ]);
+    const free = (await (await handle(new Request("http://lapse.test/v1/projects/web/summary?plan=Free"))).json()) as { features: { feature: string; reach: number }[] };
+    expect(free.features).toEqual([expect.objectContaining({ feature: "search", reach: 0.5 })]);
+
+    const page = await (await handle(new Request("http://lapse.test/p/web"))).text();
+    expect(page).toContain("Which features people use");
+    expect(page).toContain("<td class=\"id\">export</td><td>33%</td>");
+  });
+
+  it("leaves the features section out when no event names one", async () => {
+    const { handle } = app();
+    await handle(post({ key: "wk_web_123456", userId: "u1", timestamp: NOW - DAY_MS }));
+    expect(await (await handle(new Request("http://lapse.test/p/web"))).text()).not.toContain("Which features people use");
   });
 });
 
