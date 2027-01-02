@@ -10,7 +10,7 @@ import { detect } from "./detect.js";
 import { toText } from "./alerts/message.js";
 import { seed } from "./seed.js";
 import { listen, createApp } from "./server.js";
-import { Store, type TrackInput } from "./store.js";
+import { type RowCounts, Store, type TrackInput } from "./store.js";
 import { summarize } from "./summary.js";
 import { parseDay, today } from "./time.js";
 
@@ -115,7 +115,7 @@ async function main(argv: string[]): Promise<number> {
       if (!file) throw new Error("Give a file to write: lapse backup lapse-2026-12-25.db");
       const config = loadConfig(values.config!);
       const n = new Store(config.database).backup(file);
-      console.log(`Wrote ${file}: ${n.userDays} active days, ${n.users} users, ${n.alerts} alerts.`);
+      console.log(`Wrote ${file}: ${rowSummary(n)}.`);
       return 0;
     }
     case "restore": {
@@ -124,11 +124,11 @@ async function main(argv: string[]): Promise<number> {
       const config = loadConfig(values.config!);
       const store = new Store(config.database);
       const have = store.counts();
-      if (have.userDays + have.users + have.alerts > 0 && !values.replace) {
-        throw new Error(`${config.database} holds ${have.userDays} active days, ${have.users} users and ${have.alerts} alerts; pass --replace to overwrite them.`);
+      if (have.userDays + have.users + have.featureDays + have.alerts > 0 && !values.replace) {
+        throw new Error(`${config.database} holds ${rowSummary(have, " and ")}; pass --replace to overwrite them.`);
       }
       const n = store.restore(file);
-      console.log(`Restored ${file} into ${config.database}: ${n.userDays} active days, ${n.users} users, ${n.alerts} alerts.`);
+      console.log(`Restored ${file} into ${config.database}: ${rowSummary(n)}.`);
       return 0;
     }
     case "demo":
@@ -206,6 +206,14 @@ async function demo(portArg?: string): Promise<number> {
   await listen(createApp(store, config), port, "127.0.0.1");
   console.log(`\nDashboard: http://127.0.0.1:${port}/p/demo  (Ctrl-C to stop)`);
   return new Promise(() => {});
+}
+
+/** "4 active days, 3 users, 2 feature days, 1 alerts"; feature days only when there are any. */
+function rowSummary(n: RowCounts, last = ", "): string {
+  const parts = [`${n.userDays} active days`, `${n.users} users`];
+  if (n.featureDays > 0) parts.push(`${n.featureDays} feature days`);
+  parts.push(`${n.alerts} alerts`);
+  return parts.slice(0, -1).join(", ") + last + parts.at(-1);
 }
 
 function pickProject(config: Config, id: string | undefined): string {

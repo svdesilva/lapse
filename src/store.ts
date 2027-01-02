@@ -1,6 +1,7 @@
 /**
  * Storage on Node's built-in SQLite. One row per user per active day, one row per
- * user for traits, one row per alert sent. No raw event log is kept.
+ * user for traits, one row per user per feature per active day (when events name a
+ * feature), one row per alert sent. No raw event log is kept.
  */
 
 import { existsSync } from "node:fs";
@@ -13,6 +14,8 @@ export interface TrackInput {
   day: number;
   accountId?: string | undefined;
   plan?: string | undefined;
+  /** The feature the user used, for per-feature reach and stickiness. */
+  feature?: string | undefined;
 }
 
 export interface SentAlert {
@@ -41,6 +44,14 @@ CREATE TABLE IF NOT EXISTS users (
   account_id TEXT,
   plan       TEXT,
   PRIMARY KEY (project, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS feature_days (
+  project TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  feature TEXT NOT NULL,
+  day     INTEGER NOT NULL,
+  PRIMARY KEY (project, feature, day, user_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS alerts (
@@ -78,11 +89,15 @@ export class Store {
          account_id = coalesce(excluded.account_id, account_id),
          plan       = coalesce(excluded.plan, plan)`,
     );
+    const feature = this.db.prepare(
+      `INSERT INTO feature_days (project, user_id, feature, day) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    );
     this.db.exec("BEGIN");
     try {
       for (const i of inputs) {
         day.run(project, i.userId, i.day);
         user.run(project, i.userId, i.day, i.accountId ?? null, i.plan ?? null);
+        if (i.feature) feature.run(project, i.userId, i.feature, i.day);
       }
       this.db.exec("COMMIT");
     } catch (err) {
@@ -104,17 +119,22 @@ export class Store {
     for (const row of users) {
       a.setTraits(row.user_id, { firstDay: row.first_day, accountId: row.account_id, plan: row.plan });
     }
+    const features = this.db
+      .prepare("SELECT user_id, feature, day FROM feature_days WHERE project = ? AND day >= ?")
+      .all(project, fromDay) as { user_id: string; feature: string; day: number }[];
+    for (const row of features) a.addFeature(row.user_id, row.feature, row.day);
     return a;
   }
 
-  /** Remove every row for one user: active days, traits. Returns how many rows went. */
-  forget(project: string, userId: string): { days: number; users: number } {
+  /** Remove every row for one user: active days, feature days, traits. Returns how many rows went. */
+  forget(project: string, userId: string): { days: number; users: number; features: number } {
     this.db.exec("BEGIN");
     try {
       const days = this.db.prepare("DELETE FROM user_days WHERE project = ? AND user_id = ?").run(project, userId);
       const users = this.db.prepare("DELETE FROM users WHERE project = ? AND user_id = ?").run(project, userId);
+      const features = this.db.prepare("DELETE FROM feature_days WHERE project = ? AND user_id = ?").run(project, userId);
       this.db.exec("COMMIT");
-      return { days: Number(days.changes), users: Number(users.changes) };
+      return { days: Number(days.changes), users: Number(users.changes), features: Number(features.changes) };
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
@@ -175,20 +195,24 @@ export class Store {
   /**
    * Replace everything in this database with the contents of a backup file, in one
    * transaction, so readers see either the old data or the new. The file is checked
-   * first: it must be a SQLite database with lapse's three tables.
+   * first: it must be a SQLite database with lapse's tables. A snapshot taken before
+   * events could name a feature has no `feature_days` table and restores with none.
    */
   restore(path: string): RowCounts {
-    checkBackup(path);
+    const tables = checkBackup(path);
     this.db.prepare("ATTACH DATABASE ? AS src").run(path);
     try {
       this.db.exec("BEGIN");
       try {
         this.db.exec(`
-          DELETE FROM user_days; DELETE FROM users; DELETE FROM alerts;
+          DELETE FROM user_days; DELETE FROM users; DELETE FROM feature_days; DELETE FROM alerts;
           INSERT INTO user_days (project, user_id, day, hits) SELECT project, user_id, day, hits FROM src.user_days;
           INSERT INTO users (project, user_id, first_day, account_id, plan) SELECT project, user_id, first_day, account_id, plan FROM src.users;
           INSERT INTO alerts (id, project, rule, key, severity, title, detail, day) SELECT id, project, rule, key, severity, title, detail, day FROM src.alerts;
         `);
+        if (tables.includes("feature_days")) {
+          this.db.exec("INSERT INTO feature_days (project, user_id, feature, day) SELECT project, user_id, feature, day FROM src.feature_days");
+        }
         this.db.exec("COMMIT");
       } catch (err) {
         this.db.exec("ROLLBACK");
@@ -208,18 +232,26 @@ export class Store {
 export interface RowCounts {
   userDays: number;
   users: number;
+  /** Rows in `feature_days`; 0 when no event has named a feature. */
+  featureDays: number;
   alerts: number;
 }
 
+/** Every lapse database has these; `feature_days` arrived later and may be missing from an old snapshot. */
 const TABLES = ["user_days", "users", "alerts"];
 
 function countRows(db: DatabaseSync): RowCounts {
-  const n = (table: string) => Number((db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n);
-  return { userDays: n("user_days"), users: n("users"), alerts: n("alerts") };
+  const names = tableNames(db);
+  const n = (table: string) => (names.includes(table) ? Number((db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n) : 0);
+  return { userDays: n("user_days"), users: n("users"), featureDays: n("feature_days"), alerts: n("alerts") };
 }
 
-/** Open `path` read-only and make sure it is a lapse database before touching anything. */
-function checkBackup(path: string): void {
+function tableNames(db: DatabaseSync): string[] {
+  return (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
+}
+
+/** Open `path` read-only and make sure it is a lapse database before touching anything. Returns its table names. */
+function checkBackup(path: string): string[] {
   if (!existsSync(path)) throw new Error(`${path} does not exist.`);
   let db: DatabaseSync;
   try {
@@ -228,9 +260,10 @@ function checkBackup(path: string): void {
     throw new Error(`Could not open ${path}: ${(err as Error).message}`);
   }
   try {
-    const names = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
+    const names = tableNames(db);
     const missing = TABLES.filter((t) => !names.includes(t));
     if (missing.length) throw new Error(`${path} is not a lapse backup: no ${missing.join(", ")} table.`);
+    return names;
   } catch (err) {
     const message = (err as Error).message;
     throw new Error(message.startsWith(path) ? message : `${path} is not a SQLite database: ${message}`);

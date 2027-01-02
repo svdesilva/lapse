@@ -1,0 +1,16 @@
+# The website and live demo in site/. The build bundles lapse's own modules from src/
+# into site/lapse-demo.js with esbuild, so the demo runs the real detection code.
+[build]
+  publish = "site"
+  command = "npm ci && npm run site:build"
+  # Skip builds and deploy previews when nothing the site serves or bundles has changed.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- site/ src/ netlify.toml package.json package-lock.json"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
