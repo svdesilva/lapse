@@ -27,3 +27,4 @@ Shipped beyond the numbered items, same rules: tests, docs, a CHANGELOG entry an
 Shipped beyond the numbered items, same rules: tests, docs, a CHANGELOG entry and zero runtime dependencies each.
 
 - [x] alerts/evidence: every finding carries the observed value, baseline and window, z-score and the thresholds it cleared by config name; rendered under the detail on each channel and as JSON on the webhook.
+- [x] ops/backup-restore: `lapse backup <file>` (a `VACUUM INTO` snapshot, safe while serving) and `lapse restore <file>` (one transaction, file checked first, `--replace` to overwrite data).

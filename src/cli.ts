@@ -12,7 +12,7 @@ import { toText } from "./alerts/message.js";
 import { ping, sampleMessage } from "./ping.js";
 import { seed } from "./seed.js";
 import { listen, createApp } from "./server.js";
-import { Store, type TrackInput } from "./store.js";
+import { type RowCounts, Store, type TrackInput } from "./store.js";
 import { summarize } from "./summary.js";
 import { parseDay, today } from "./time.js";
 
@@ -27,6 +27,8 @@ Usage
   lapse report               Print this week's summary and findings
   lapse export [--days 90]   Print daily metrics as CSV: dau, 7-day average, wau, mau, stickiness, new users
   lapse forget <user_id>     Delete everything stored about one user
+  lapse backup <file>        Write a consistent snapshot of the database, safe while serving
+  lapse restore <file>       Replace the database with a snapshot [--replace when it holds data]
   lapse demo                 Seed a synthetic product with an incident and open its dashboard
 
 Options
@@ -50,6 +52,7 @@ async function main(argv: string[]): Promise<number> {
       days: { type: "string" },
       channel: { type: "string" },
       "dry-run": { type: "boolean", default: false },
+      replace: { type: "boolean", default: false },
       digest: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "v", default: false },
@@ -140,6 +143,27 @@ async function main(argv: string[]): Promise<number> {
       console.log(days + users === 0 ? `No data for ${userId} in ${project}.` : `Deleted ${userId} from ${project}: ${days} active days.`);
       return 0;
     }
+    case "backup": {
+      const file = rest[0];
+      if (!file) throw new Error("Give a file to write: lapse backup lapse-2026-12-25.db");
+      const config = loadConfig(values.config!);
+      const n = new Store(config.database).backup(file);
+      console.log(`Wrote ${file}: ${rowSummary(n)}.`);
+      return 0;
+    }
+    case "restore": {
+      const file = rest[0];
+      if (!file) throw new Error("Give a backup to restore: lapse restore lapse-2026-12-25.db");
+      const config = loadConfig(values.config!);
+      const store = new Store(config.database);
+      const have = store.counts();
+      if (have.userDays + have.users + have.featureDays + have.alerts > 0 && !values.replace) {
+        throw new Error(`${config.database} holds ${rowSummary(have, " and ")}; pass --replace to overwrite them.`);
+      }
+      const n = store.restore(file);
+      console.log(`Restored ${file} into ${config.database}: ${rowSummary(n)}.`);
+      return 0;
+    }
     case "demo":
       return demo(values.port);
     default:
@@ -215,6 +239,14 @@ async function demo(portArg?: string): Promise<number> {
   await listen(createApp(store, config), port, "127.0.0.1");
   console.log(`\nDashboard: http://127.0.0.1:${port}/p/demo  (Ctrl-C to stop)`);
   return new Promise(() => {});
+}
+
+/** "4 active days, 3 users, 2 feature days, 1 alerts"; feature days only when there are any. */
+function rowSummary(n: RowCounts, last = ", "): string {
+  const parts = [`${n.userDays} active days`, `${n.users} users`];
+  if (n.featureDays > 0) parts.push(`${n.featureDays} feature days`);
+  parts.push(`${n.alerts} alerts`);
+  return parts.slice(0, -1).join(", ") + last + parts.at(-1);
 }
 
 function pickProject(config: Config, id: string | undefined): string {
