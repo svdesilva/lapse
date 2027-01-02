@@ -1,6 +1,6 @@
 export { Activity, type UserInfo } from "./activity.js";
 export * from "./metrics.js";
-export { detect, DEFAULT_THRESHOLDS, type DetectOptions, type Finding, type Rule, type Severity, type Thresholds } from "./detect.js";
+export { detect, DEFAULT_THRESHOLDS, type DetectOptions, type Evidence, type Finding, type Rule, type Severity, type Thresholds } from "./detect.js";
 export { summarize, type Summary } from "./summary.js";
 export { dailyRows, toCsv, exportDays, CSV_HEADER, DEFAULT_EXPORT_DAYS, MAX_EXPORT_DAYS, type DailyRow } from "./export.js";
 export { Store, type RowCounts, type TrackInput, type SentAlert } from "./store.js";
@@ -9,7 +9,7 @@ export { checkAll, checkProject, channelsFor, type CheckResult } from "./check.j
 export { ping, sampleMessage, type PingResult } from "./ping.js";
 export { loadConfig, parseConfig, type Config, type ProjectConfig } from "./config.js";
 export * from "./alerts/channels.js";
-export { toText, toSlack, toTeams, toDiscord, toSms, toEmailHtml, subject, type Message } from "./alerts/message.js";
+export { evidenceLine, toText, toSlack, toTeams, toDiscord, toSms, toEmailHtml, subject, type Message } from "./alerts/message.js";
 export { overlapsQuiet, parseQuietPeriods, quietDays, quietPeriodIn, type QuietPeriod } from "./quiet.js";
 export { seed, mulberry32 } from "./seed.js";
 export { dayOf, isoDay, isTimeZone, parseDay, today } from "./time.js";
