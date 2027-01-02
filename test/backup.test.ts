@@ -14,6 +14,15 @@ const finding: Finding = {
   severity: "warn",
   title: "kestrel: 2 active users this week, usually 9",
   detail: "Weekly active users at kestrel fell 78%.",
+  evidence: {
+    unit: "count",
+    observed: 2,
+    period: "this week",
+    baseline: 9,
+    window: "their four-week average",
+    z: -2.33,
+    thresholds: { accountMinBaseline: 5, accountDrop: 0.4, accountZ: 2 },
+  },
 };
 
 function filled(path = ":memory:"): Store {
