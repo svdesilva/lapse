@@ -4,6 +4,7 @@
  * feature), one row per alert sent. No raw event log is kept.
  */
 
+import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { Activity } from "./activity.js";
 import type { Finding, Rule, Severity } from "./detect.js";
@@ -211,7 +212,109 @@ export class Store {
       .all(project, limit) as unknown as SentAlert[];
   }
 
+  /** How many rows each table holds. */
+  counts(): RowCounts {
+    return countRows(this.db);
+  }
+
+  /**
+   * Write a consistent snapshot of the whole database to `path` with `VACUUM INTO`,
+   * safe while `lapse serve` is writing. The file must not exist yet. Returns the
+   * row counts in the snapshot.
+   */
+  backup(path: string): RowCounts {
+    if (existsSync(path)) throw new Error(`${path} already exists; back up to a new file.`);
+    this.db.prepare("VACUUM INTO ?").run(path);
+    const copy = new DatabaseSync(path, { readOnly: true });
+    try {
+      return countRows(copy);
+    } finally {
+      copy.close();
+    }
+  }
+
+  /**
+   * Replace everything in this database with the contents of a backup file, in one
+   * transaction, so readers see either the old data or the new. The file is checked
+   * first: it must be a SQLite database with lapse's tables. A snapshot taken before
+   * events could name a feature has no `feature_days` table and restores with none;
+   * the same goes for `snoozes`.
+   */
+  restore(path: string): RowCounts {
+    const tables = checkBackup(path);
+    this.db.prepare("ATTACH DATABASE ? AS src").run(path);
+    try {
+      this.db.exec("BEGIN");
+      try {
+        this.db.exec(`
+          DELETE FROM user_days; DELETE FROM users; DELETE FROM feature_days; DELETE FROM alerts; DELETE FROM snoozes;
+          INSERT INTO user_days (project, user_id, day, hits) SELECT project, user_id, day, hits FROM src.user_days;
+          INSERT INTO users (project, user_id, first_day, account_id, plan) SELECT project, user_id, first_day, account_id, plan FROM src.users;
+          INSERT INTO alerts (id, project, rule, key, severity, title, detail, day) SELECT id, project, rule, key, severity, title, detail, day FROM src.alerts;
+        `);
+        if (tables.includes("feature_days")) {
+          this.db.exec("INSERT INTO feature_days (project, user_id, feature, day) SELECT project, user_id, feature, day FROM src.feature_days");
+        }
+        if (tables.includes("snoozes")) {
+          this.db.exec("INSERT INTO snoozes (project, rule, key, until, reason) SELECT project, rule, key, until, reason FROM src.snoozes");
+        }
+        this.db.exec("COMMIT");
+      } catch (err) {
+        this.db.exec("ROLLBACK");
+        throw err;
+      }
+    } finally {
+      this.db.exec("DETACH DATABASE src");
+    }
+    return this.counts();
+  }
+
   close(): void {
     this.db.close();
+  }
+}
+
+export interface RowCounts {
+  userDays: number;
+  users: number;
+  /** Rows in `feature_days`; 0 when no event has named a feature. */
+  featureDays: number;
+  alerts: number;
+  /** Snoozes stored, in force or expired; 0 when none was ever set. */
+  snoozes: number;
+}
+
+/** Every lapse database has these; `feature_days` and `snoozes` arrived later and may be missing from an old snapshot. */
+const TABLES = ["user_days", "users", "alerts"];
+
+function countRows(db: DatabaseSync): RowCounts {
+  const names = tableNames(db);
+  const n = (table: string) => (names.includes(table) ? Number((db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n) : 0);
+  return { userDays: n("user_days"), users: n("users"), featureDays: n("feature_days"), alerts: n("alerts"), snoozes: n("snoozes") };
+}
+
+function tableNames(db: DatabaseSync): string[] {
+  return (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
+}
+
+/** Open `path` read-only and make sure it is a lapse database before touching anything. Returns its table names. */
+function checkBackup(path: string): string[] {
+  if (!existsSync(path)) throw new Error(`${path} does not exist.`);
+  let db: DatabaseSync;
+  try {
+    db = new DatabaseSync(path, { readOnly: true });
+  } catch (err) {
+    throw new Error(`Could not open ${path}: ${(err as Error).message}`);
+  }
+  try {
+    const names = tableNames(db);
+    const missing = TABLES.filter((t) => !names.includes(t));
+    if (missing.length) throw new Error(`${path} is not a lapse backup: no ${missing.join(", ")} table.`);
+    return names;
+  } catch (err) {
+    const message = (err as Error).message;
+    throw new Error(message.startsWith(path) ? message : `${path} is not a SQLite database: ${message}`);
+  } finally {
+    db.close();
   }
 }

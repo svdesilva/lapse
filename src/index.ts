@@ -3,7 +3,7 @@ export * from "./metrics.js";
 export { detect, DEFAULT_THRESHOLDS, RULES, type DetectOptions, type Evidence, type Finding, type Rule, type Severity, type Thresholds } from "./detect.js";
 export { summarize, type Summary } from "./summary.js";
 export { dailyRows, toCsv, exportDays, CSV_HEADER, DEFAULT_EXPORT_DAYS, MAX_EXPORT_DAYS, type DailyRow } from "./export.js";
-export { Store, type Snooze, type TrackInput, type SentAlert } from "./store.js";
+export { Store, type RowCounts, type Snooze, type TrackInput, type SentAlert } from "./store.js";
 export { createApp, listen, parseEvent } from "./server.js";
 export { checkAll, checkProject, channelsFor, snoozeFor, type CheckResult } from "./check.js";
 export { ping, sampleMessage, type PingResult } from "./ping.js";
