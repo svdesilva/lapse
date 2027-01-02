@@ -17,6 +17,8 @@ export class Activity {
   /** user -> days that user was active */
   readonly byUser = new Map<string, Set<number>>();
   readonly users = new Map<string, UserInfo>();
+  /** feature -> day -> users who used it that day */
+  readonly features = new Map<string, Map<number, Set<string>>>();
 
   /** Record that `userId` was active on `day`. */
   add(userId: string, day: number): void {
@@ -31,6 +33,15 @@ export class Activity {
     const info = this.users.get(userId);
     if (!info) this.users.set(userId, { firstDay: day });
     else if (day < info.firstDay) info.firstDay = day;
+  }
+
+  /** Record that `userId` used `feature` on `day`. Active days are recorded separately with {@link add}. */
+  addFeature(userId: string, feature: string, day: number): void {
+    let days = this.features.get(feature);
+    if (!days) this.features.set(feature, (days = new Map()));
+    let users = days.get(day);
+    if (!users) days.set(day, (users = new Set()));
+    users.add(userId);
   }
 
   /** Attach the account and plan a user belongs to. */
@@ -84,6 +95,9 @@ export class Activity {
       if (!keep(userId, info)) continue;
       out.users.set(userId, { ...info });
       for (const day of this.byUser.get(userId) ?? []) out.add(userId, day);
+    }
+    for (const [feature, days] of this.features) {
+      for (const [day, users] of days) for (const u of users) if (out.users.has(u)) out.addFeature(u, feature, day);
     }
     return out;
   }

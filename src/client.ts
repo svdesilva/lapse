@@ -6,6 +6,7 @@
  * import { createClient } from "@svdesilva/lapse/client";
  * const lapse = createClient({ host: "https://lapse.example.com", key: process.env.LAPSE_WRITE_KEY! });
  * await lapse.active("user_123", { account: "acme", plan: "Pro" });
+ * await lapse.active("user_123", { feature: "export" }); // per-feature reach on the dashboard
  * ```
  */
 
@@ -18,6 +19,8 @@ export interface ClientOptions {
 export interface ActiveOptions {
   account?: string;
   plan?: string;
+  /** The feature the user used. Send one call per feature; each also counts as an active day. */
+  feature?: string;
   /** When the user was active. Defaults to now. Must be within the last 7 days. */
   at?: Date;
 }
@@ -39,6 +42,7 @@ export function createClient(opts: ClientOptions) {
             userId: e.userId,
             accountId: e.account,
             plan: e.plan,
+            feature: e.feature,
             timestamp: e.at?.toISOString(),
           })),
         }),
