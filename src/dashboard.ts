@@ -93,6 +93,20 @@ function filled(d: DashboardInput): string {
     <h2 id="cohort-h">Do new users come back?</h2>
     <p class="note">Share of each signup week active in their 1st to 6th week after joining.</p>
     ${cohortTable(s)}
+  </section>
+  ${s.features.length ? featureSection(s) : ""}`;
+}
+
+function featureSection(s: Summary): string {
+  const shown = s.features.slice(0, 15);
+  const rows = shown
+    .map((f) => `<tr><td class="id">${esc(f.feature)}</td><td>${pct(f.reach)}</td><td>${fmt(f.users)}</td><td>${pct(f.stickiness)}</td></tr>`)
+    .join("");
+  const more = s.features.length > shown.length ? `<p class="more">and ${fmt(s.features.length - shown.length)} more</p>` : "";
+  return `<section aria-labelledby="feature-h">
+    <h2 id="feature-h">Which features people use</h2>
+    <p class="note">Reach is the share of this month's ${fmt(s.now.mau)} active users who used a feature in the last 28 days. Stickiness is its average daily users over the last 7 days divided by its 28-day users.</p>
+    <table><thead><tr><th>Feature</th><th>Reach</th><th>28-day users</th><th>Stickiness</th></tr></thead><tbody>${rows}</tbody></table>${more}
   </section>`;
 }
 

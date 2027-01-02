@@ -43,6 +43,15 @@ Users are grouped by the week they first appeared. **Week-k retention** is the s
 
 The alert compares week-1 retention of the latest complete cohort with the previous four, using a two-proportion z-test against the pooled earlier cohorts.
 
+## Features
+
+Events can name a `feature` (up to 60 characters). lapse keeps one row per user per feature per day, alongside the active day, and reports for each feature:
+
+- **Reach:** users who used the feature in the last 28 days divided by MAU. "What share of this month's users touched it?" A feature with low reach is unknown or unneeded; a filter by plan shows whether that holds across plans.
+- **Stickiness:** the feature's average daily users over the last 7 days divided by its 28-day users, the same shape as product stickiness. High reach with low stickiness is something people try once; low reach with high stickiness is a habit for a few.
+
+Features are listed widest reach first on the dashboard and in `GET /v1/projects/:id/summary` (`features`). No alert reads them yet. Keep names to a stable, small set (`export`, `invite`, `search`), not ids or free text.
+
 ## Why these statistics
 
 Each rule asks two questions: is the change **big enough to matter** (a floor in points or users) and is it **unusual for this product** (a standard-deviation or significance test against its own history)? Both must be true. The first stops alerts on statistically real but trivial shifts in large products; the second stops alerts on noise in small ones.
