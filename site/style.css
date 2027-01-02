@@ -1,5 +1,33 @@
 /* lapse. Built on sds.css: system type, near-black paper, one magenta accent, glass.
    Colour only encodes data here: alert severities (good / warn / bad / info). The chart is ink and grey, with this week in magenta. */
+/* Site hue: amber. Every SdS site shares sds.css; each one tints the paper, glass,
+   halo, accent and its field of light with a hue of its own, so the sites stand apart. */
+:root {
+  --paper: #0f0d1e;
+  --paper-2: #181528;
+  --rule: #322d3e;
+  --accent: #f3c567;
+  --accent-soft: rgba(243, 197, 103, 0.14);
+  --focus: rgba(243, 197, 103, 0.6);
+  --halo-1: rgba(243, 197, 103, 0.14);
+  --halo-2: rgba(243, 197, 103, 0.07);
+  --glass-bg: linear-gradient(180deg, rgba(248, 223, 171, 0.075), rgba(243, 197, 103, 0.03));
+  --glass-border: rgba(249, 226, 179, 0.12);
+  --field-base: 251,236,206;
+  --field-rose: 243,197,103;
+}
+:root[data-theme="light"] {
+  --paper: #eeeae3;
+  --paper-2: #f8f6f1;
+  --accent: #8a5b00;
+  --accent-soft: rgba(138, 91, 0, 0.1);
+  --focus: rgba(138, 91, 0, 0.5);
+  --halo-1: rgba(138, 91, 0, 0.1);
+  --halo-2: rgba(138, 91, 0, 0.05);
+  --field-base: 62,43,22;
+  --field-rose: 138,91,0;
+}
+
 html { scroll-padding-top: 76px; scroll-behavior: smooth; }
 body { overflow-x: hidden; }
 button, input { font: inherit; color: inherit; }
