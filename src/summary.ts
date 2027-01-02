@@ -7,6 +7,7 @@ import {
   type Cohort,
   type FeatureUsage,
   type Habit,
+  type RetentionCurve,
   type StickinessPoint,
   accountHealth,
   cohorts,
@@ -14,6 +15,7 @@ import {
   drift,
   featureUsage,
   newUsers,
+  retentionCurve,
   stickinessAt,
   weeklyStickiness,
 } from "./metrics.js";
@@ -31,6 +33,8 @@ export interface Summary {
   slipping: Habit[];
   accounts: AccountHealth[];
   cohorts: Cohort[];
+  /** Average retention by week since signup, with the latest measurable cohort overlaid. */
+  retentionCurve: RetentionCurve;
   /** Reach and stickiness per feature, widest reach first. Empty when no event names a feature. */
   features: FeatureUsage[];
   /** "On a typical day last week, 31% of this month's users came back." */
@@ -44,6 +48,7 @@ export function summarize(a: Activity, day: number, segment?: string): Summary {
   const now = stickinessAt(a, day);
   const weekAgo = stickinessAt(a, day - 7);
   const d = drift(a, day);
+  const recent = cohorts(a, day, 8, 6);
   return {
     day,
     now,
@@ -54,7 +59,8 @@ export function summarize(a: Activity, day: number, segment?: string): Summary {
     goneQuiet: d.goneQuiet,
     slipping: d.slipping,
     accounts: accountHealth(a, day),
-    cohorts: cohorts(a, day, 8, 6),
+    cohorts: recent,
+    retentionCurve: retentionCurve(recent),
     features: featureUsage(a, day),
     headline: headline(now, segment),
     change: change(now, weekAgo),
