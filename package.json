@@ -41,10 +41,14 @@
     "test": "vitest run",
     "dev": "tsx src/bin.ts serve",
     "demo": "tsx src/bin.ts demo",
-    "bench": "tsx scripts/bench.ts"
+    "bench": "tsx scripts/bench.ts",
+    "site:build": "esbuild site/engine/demo.ts --bundle --format=esm --target=es2022 --legal-comments=none --outfile=site/lapse-demo.js",
+    "site:test": "npm run build && npm run site:build && node --test \"site/test/*.test.mjs\"",
+    "site:serve": "npm run site:build && cd site && python3 -m http.server 8080"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

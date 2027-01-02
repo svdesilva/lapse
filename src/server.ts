@@ -161,7 +161,7 @@ export function createApp(store: Store, config: Config, opts: AppOptions = {}) {
 /** Validate one event. Returns the input to store, or why it was rejected. Days are local to `timeZone`. */
 export function parseEvent(e: unknown, nowMs: number, timeZone?: string): TrackInput | string {
   if (!e || typeof e !== "object") return "event must be an object";
-  const { userId, accountId, plan, timestamp } = e as Record<string, unknown>;
+  const { userId, accountId, plan, feature, timestamp } = e as Record<string, unknown>;
   if (typeof userId !== "string" && typeof userId !== "number") return "userId is required";
   const id = String(userId);
   if (id.length === 0 || id.length > 200) return "userId must be 1 to 200 characters";
@@ -170,6 +170,9 @@ export function parseEvent(e: unknown, nowMs: number, timeZone?: string): TrackI
   }
   if (plan !== undefined && plan !== null && (typeof plan !== "string" || plan.length > 60)) {
     return "plan must be a string up to 60 characters";
+  }
+  if (feature !== undefined && feature !== null && (typeof feature !== "string" || feature.length > 60)) {
+    return "feature must be a string up to 60 characters";
   }
   let ms = nowMs;
   if (timestamp !== undefined && timestamp !== null) {
@@ -184,6 +187,7 @@ export function parseEvent(e: unknown, nowMs: number, timeZone?: string): TrackI
     day: dayOf(ms, timeZone),
     accountId: (accountId as string | undefined) || undefined,
     plan: (plan as string | undefined) || undefined,
+    feature: (feature as string | undefined) || undefined,
   };
 }
 

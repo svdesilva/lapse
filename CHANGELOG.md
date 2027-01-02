@@ -9,8 +9,14 @@
 - `users_slipping` alert: regular users (3+ days a week) who came at most half as often last week but have not stopped, with its own thresholds (`slipMinUsers` 5, `slipRatio` 1.5, `slipZ` 4), a benchmark row (0 of 120 false alarms, 19 of 20 caught) and a "Regular users who are slipping" dashboard section.
 - `quietPeriods` in the config (top level or per project): date ranges such as holidays or planned downtime. No alert fires for a week that touches one (`lapse check` says why; the digest still goes out), and those weeks and days are left out of every baseline. Benchmark: a holiday week alerts 0 of 20 products instead of 20 of 20, and a regression the week after is caught 20 of 20 times instead of 0. `detect()` takes the days as `{ quiet }`.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
-- Every finding carries `evidence`: what the rule measured, the baseline and its window, the z-score and the thresholds it cleared by config name. Alerts show it in one line under the detail on every channel but SMS (`Evidence: 31% this week, 36% over the previous 8 weeks, z −2.6; thresholds minMau 30, stickinessDropPts 3, stickinessZ 2`); the webhook carries it as JSON. `evidenceLine()` is exported.
+- A website with a live demo in `site/`, deployed by Netlify from `netlify.toml`: the real seed, metrics, detection and alert renderers bundled for the browser (`npm run site:build`), with scenarios, data and threshold controls, Slack/email/text previews and a parity test against the library (`npm run site:test`, run in CI).
+- `seed({ incidentScale })` sets how hard the synthetic incident hits, from 0 (none) to 1 (the default; output unchanged).
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
+- Optional `feature` on events (`lapse.push(["feature", name])` in the browser, `{ feature }` in the client): per-feature reach (share of monthly actives) and stickiness in the summary API (`features`) and a "Which features people use" dashboard section. Stored as one row per user per feature per day; `forget` removes these rows too.
+- Every finding carries `evidence`: what the rule measured, the baseline and its window, the z-score and the thresholds it cleared by config name. Alerts show it in one line under the detail on every channel but SMS (`Evidence: 31% this week, 36% over the previous 8 weeks, z −2.6; thresholds minMau 30, stickinessDropPts 3, stickinessZ 2`); the webhook carries it as JSON. `evidenceLine()` is exported.
+
+### Changed
+- Site: a bold ultraviolet hue of its own for the page, glass, accent and the field of light, so it stands apart from the other SdS sites. The shared `sds-field.js` now takes its colours from `--field-base` and `--field-rose`.
 
 ## [0.1.0] - 2026-12-09
 
