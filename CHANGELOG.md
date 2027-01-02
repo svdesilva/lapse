@@ -19,6 +19,7 @@
 - Release workflow: pushing a `v*` tag publishes `@svdesilva/lapse` to npm with trusted publishing (OIDC, no stored token) and provenance, once the `NPM_PUBLISH` repository variable is `true`. `scripts/release-check.ts` refuses a tag that disagrees with `package.json` or `CHANGELOG.md`, or a package with runtime dependencies; the type check, tests, build and a CLI smoke test run before publishing. Setup in `docs/releasing.md`.
 - Weekly ÷ monthly actives (WAU/MAU) as `wauMau` on every stickiness point in the API, and a row of the four numbers behind the headline on the dashboard (daily average, weekly and monthly actives, weekly ÷ monthly), each with the week before for scale. Computed from the same per-user-day rows; no rule uses it.
 - `lapse ping [--channel x] [-p project]` sends a labelled sample alert (both severities, people, dashboard link) to every configured channel, or one, and reports which worked, so a webhook or API key is proved before the first real alert. `ping()` and `sampleMessage()` are exported.
+- Every finding carries `evidence`: what the rule measured, the baseline and its window, the z-score and the thresholds it cleared by config name. Alerts show it in one line under the detail on every channel but SMS (`Evidence: 31% this week, 36% over the previous 8 weeks, z −2.6; thresholds minMau 30, stickinessDropPts 3, stickinessZ 2`); the webhook carries it as JSON. `evidenceLine()` is exported.
 
 ### Changed
 - lapse listens on `PORT` when `LAPSE_PORT` is not set, as Render and Railway expect.

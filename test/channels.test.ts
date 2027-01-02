@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { discord, email, slack, sms, teams, webhook } from "../src/alerts/channels.js";
-import { type Message, toDiscord, toSms, toTeams, toText } from "../src/alerts/message.js";
+import { evidenceLine, type Message, toDiscord, toEmailHtml, toSlack, toSms, toTeams, toText } from "../src/alerts/message.js";
 import { channelsFor } from "../src/check.js";
 import { parseConfig } from "../src/config.js";
 import type { Finding } from "../src/detect.js";
@@ -12,6 +12,15 @@ const finding = (severity: Finding["severity"], title = "Stickiness fell to 17% 
   title,
   detail: "On a typical day last week 17% of this month's 900 users came back.",
   people: [{ id: "u_1", note: "4.0 days a week" }],
+  evidence: {
+    unit: "share",
+    observed: 0.17,
+    period: "this week",
+    baseline: 0.23,
+    window: "the previous 8 weeks",
+    z: -2.6,
+    thresholds: { minMau: 30, stickinessDropPts: 3, stickinessZ: 2 },
+  },
 });
 const message = (findings: Finding[]): Message => ({ project: "p", name: "Product", day: 20_000, findings, url: "https://lapse.test/p/p" });
 
@@ -59,7 +68,9 @@ describe("channels", () => {
     const { calls, f } = recorder();
     await webhook({ url: "https://hook.test", secret: "s" }, f).send(message([finding("warn")]));
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer s");
-    expect(JSON.parse(calls[0]!.init.body as string).findings).toHaveLength(1);
+    const body = JSON.parse(calls[0]!.init.body as string);
+    expect(body.findings).toHaveLength(1);
+    expect(body.findings[0].evidence).toMatchObject({ unit: "share", observed: 0.17, baseline: 0.23, z: -2.6, thresholds: { stickinessZ: 2 } });
   });
 
   it("posts an Adaptive Card to a Teams workflow webhook", async () => {
@@ -144,5 +155,26 @@ describe("message text", () => {
 
   it("lists people in plain text", () => {
     expect(toText(message([finding("critical")]))).toContain("  - u_1 (4.0 days a week)");
+  });
+
+  it("prints the evidence behind a finding on every channel, with the thresholds by config name", () => {
+    const f = finding("critical");
+    const line = "17% this week, 23% over the previous 8 weeks, z −2.6; thresholds minMau 30, stickinessDropPts 3, stickinessZ 2";
+    expect(evidenceLine(f.evidence)).toBe(line);
+    expect(toText(message([f]))).toContain(`\nEvidence: ${line}\n`);
+    expect(JSON.stringify(toSlack(message([f])).blocks)).toContain(`_${line}_`);
+    expect(JSON.stringify(toTeams(message([f])))).toContain(`"text":"${line}","isSubtle":true`);
+    expect((toDiscord(message([f])).embeds[0] as { description: string }).description).toContain(`-# ${line.replace(/_/g, "\\_")}`);
+    expect(toEmailHtml(message([f]))).toContain(`font-size:12px;line-height:1.5">${line}</p>`);
+    expect(toSms(message([f]))).not.toContain("thresholds");
+  });
+
+  it("formats counts and a missing z", () => {
+    expect(
+      evidenceLine({ unit: "count", observed: 14, period: "this week", baseline: 4.25, window: "the previous 4 weeks", z: 4.73, thresholds: { quietMinUsers: 5 } }),
+    ).toBe("14 this week, 4.3 over the previous 4 weeks, z 4.7; thresholds quietMinUsers 5");
+    expect(
+      evidenceLine({ unit: "count", observed: 2, period: "this week", baseline: 12, window: "their four-week average", z: null, thresholds: { accountDrop: 0.4 } }),
+    ).toBe("2 this week, 12 over their four-week average; thresholds accountDrop 0.4");
   });
 });

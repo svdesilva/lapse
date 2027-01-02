@@ -56,6 +56,28 @@ email: failed: POST api.resend.com failed with 401: {"message":"API key is inval
 
 `lapse ping` sends one sample message, titled "Test alert from lapse ping" and carrying both a critical and a warning finding, a list of people and the dashboard link, to every configured channel, then exits 1 if any of them failed. Nothing is recorded, so it never affects cooldowns. `--channel slack` pings one channel; `-p <id>` picks the project whose name and time zone the sample uses. SMS gets the sample too, since the critical finding passes `criticalOnly`.
 
+## What every alert carries
+
+Under its detail, each finding shows the evidence the rule fired on, in one line:
+
+```
+[critical] Stickiness fell to 31% (−5.2 pts)
+On a typical day last week 31% of this month's 1,240 users came back, against 36% on average over the previous 8 weeks, 2.6 standard deviations below normal.
+Evidence: 31% this week, 36% over the previous 8 weeks, z −2.6; thresholds minMau 30, stickinessDropPts 3, stickinessZ 2
+```
+
+That is what was measured, what it was compared with and over what window, the distance between them in standard deviations, and the thresholds the finding had to clear, named by their `thresholds` config key so tuning starts from the alert itself. Slack, Teams and Discord show the line in small type; email in grey; SMS leaves it out. The webhook carries the same as JSON on each finding:
+
+```json
+"evidence": {
+  "unit": "share", "observed": 0.31, "period": "this week",
+  "baseline": 0.36, "window": "the previous 8 weeks", "z": -2.6,
+  "thresholds": { "minMau": 30, "stickinessDropPts": 3, "stickinessZ": 2 }
+}
+```
+
+`unit` is `share` for ratios (0.31 is 31%) and `count` for people. `z` is signed (negative for a fall, positive for more people than usual) and `null` when the baseline had no spread to measure against. The windows are the ones in [metrics](metrics.md): 8 weeks for stickiness, the previous 4 weeks for users gone quiet or slipping (fewer when some touch a quiet period), the cohorts before for retention, and each account's four-week average.
+
 ## When messages go out
 
 - Every day at `schedule.hourUtc`, lapse checks the week ending yesterday (in the project's `timezone`, UTC by default) and sends **new** findings. The same rule and key is not repeated for `cooldownDays` unless a warning becomes critical.
