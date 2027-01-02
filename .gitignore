@@ -7,3 +7,4 @@ dist/
 /lapse.config.json
 .env
 coverage/
+site/lapse-demo.js

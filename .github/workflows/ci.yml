@@ -39,6 +39,17 @@ jobs:
       - run: npm ci
       - name: Accuracy on synthetic products
         run: npm run bench >> "$GITHUB_STEP_SUMMARY"
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Build the demo bundle and check it against the library
+        run: npm run site:test
   docker:
     runs-on: ubuntu-latest
     steps:
