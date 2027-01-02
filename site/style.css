@@ -1,45 +1,50 @@
 /* lapse. Built on sds.css: system type, near-black paper, one magenta accent, glass.
    Colour only encodes data here: alert severities (good / warn / bad / info). The chart is ink and grey, with this week in magenta. */
-/* Site hue: amber. Every SdS site shares sds.css; each one floods its background
-   gradient, paper, glass, accent and field of light with a hue of its own (plus a
-   neighbouring hue for depth), so the sites stand apart at a glance. */
+/* Site hue: ultraviolet. Every SdS site shares sds.css; each one floods its background
+   gradient, paper, glass, accent and field of light with a bold hue of its own (plus a
+   neighbouring hue for depth), so the sites stand apart at a glance. Accent and grey text
+   are derived from the hue and keep 4.5:1 contrast where text sits; body ink keeps
+   5.2:1 even at the brightest corner. */
 :root {
-  --paper: #1d1822;
-  --paper-2: #28222d;
-  --rule: #433a42;
-  --muted: #d3d1d6;
-  --accent: #f5cd7c;
-  --accent-soft: rgba(245, 205, 124, 0.16);
-  --focus: rgba(245, 205, 124, 0.6);
-  --halo-1: rgba(243, 197, 103, 0.36);
-  --halo-2: rgba(243, 127, 103, 0.24);
-  --halo-3: rgba(243, 197, 103, 0.16);
-  --glass-bg: linear-gradient(180deg, rgba(248, 220, 164, 0.09), rgba(243, 197, 103, 0.04));
-  --glass-border: rgba(248, 223, 171, 0.16);
-  --field-base: 250,231,191;
-  --field-rose: 243,197,103;
+  --paper: #291148;
+  --paper-2: #361a59;
+  --rule: #4d2a75;
+  --muted: #b7abd1;
+  --faint: #a99ebe;
+  --accent: #d993ff;
+  --accent-soft: rgba(192, 75, 255, 0.2);
+  --focus: rgba(217, 147, 255, 0.7);
+  --halo-1: rgba(192, 75, 255, 0.62);
+  --halo-2: rgba(108, 75, 255, 0.42);
+  --halo-3: rgba(192, 75, 255, 0.32);
+  --glass-bg: linear-gradient(180deg, rgba(217, 147, 255, 0.11), rgba(192, 75, 255, 0.05));
+  --glass-border: rgba(220, 156, 255, 0.2);
+  --field-base: 224,165,255;
+  --field-rose: 192,75,255;
 }
 :root[data-theme="light"] {
-  --paper: #e8e2d6;
-  --paper-2: #f5f2eb;
-  --muted: #514e49;
-  --accent: #6c4700;
-  --accent-soft: rgba(108, 71, 0, 0.12);
-  --focus: rgba(108, 71, 0, 0.5);
-  --halo-1: rgba(138, 91, 0, 0.24);
-  --halo-2: rgba(138, 22, 0, 0.16);
-  --halo-3: rgba(138, 91, 0, 0.1);
-  --field-base: 74,51,18;
-  --field-rose: 138,91,0;
+  --paper: #e6c6f2;
+  --paper-2: #f4e5f8;
+  --muted: #4e4357;
+  --faint: #594e61;
+  --accent: #68288a;
+  --accent-soft: rgba(192, 75, 255, 0.16);
+  --focus: rgba(104, 40, 138, 0.6);
+  --halo-1: rgba(192, 75, 255, 0.5);
+  --halo-2: rgba(108, 75, 255, 0.34);
+  --halo-3: rgba(192, 75, 255, 0.24);
+  --glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.52));
+  --field-base: 111,46,156;
+  --field-rose: 192,75,255;
 }
 /* The light behind the glass fills the whole viewport, not just the top. */
 body::before {
   inset: 0;
   height: auto;
   background:
-    radial-gradient(75% 60% at 88% -5%, var(--halo-1), transparent 72%),
-    radial-gradient(60% 55% at -5% 35%, var(--halo-2), transparent 70%),
-    radial-gradient(80% 60% at 60% 110%, var(--halo-3), transparent 72%);
+    radial-gradient(80% 65% at 88% -5%, var(--halo-1), transparent 72%),
+    radial-gradient(65% 60% at -5% 40%, var(--halo-2), transparent 70%),
+    radial-gradient(90% 65% at 60% 110%, var(--halo-3), transparent 72%);
 }
 
 html { scroll-padding-top: 76px; scroll-behavior: smooth; }
