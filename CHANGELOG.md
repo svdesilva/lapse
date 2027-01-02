@@ -18,6 +18,7 @@
 - `lapse export [--days 90] [--plan Pro]` and `GET /v1/projects/:id/export.csv?days=&plan=` (admin) give daily metrics as CSV: `day`, `dau`, `avg_dau_7d`, `wau`, `mau`, `stickiness`, `new_users`, computed from the same per-user-day rows as the dashboard. `dailyRows()` and `toCsv()` are exported.
 - Release workflow: pushing a `v*` tag publishes `@svdesilva/lapse` to npm with trusted publishing (OIDC, no stored token) and provenance, once the `NPM_PUBLISH` repository variable is `true`. `scripts/release-check.ts` refuses a tag that disagrees with `package.json` or `CHANGELOG.md`, or a package with runtime dependencies; the type check, tests, build and a CLI smoke test run before publishing. Setup in `docs/releasing.md`.
 - Weekly ÷ monthly actives (WAU/MAU) as `wauMau` on every stickiness point in the API, and a row of the four numbers behind the headline on the dashboard (daily average, weekly and monthly actives, weekly ÷ monthly), each with the week before for scale. Computed from the same per-user-day rows; no rule uses it.
+- `lapse ping [--channel x] [-p project]` sends a labelled sample alert (both severities, people, dashboard link) to every configured channel, or one, and reports which worked, so a webhook or API key is proved before the first real alert. `ping()` and `sampleMessage()` are exported.
 
 ### Changed
 - lapse listens on `PORT` when `LAPSE_PORT` is not set, as Render and Railway expect.
