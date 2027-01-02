@@ -5,12 +5,14 @@ import { pct, fmt } from "./detect.js";
 import {
   type AccountHealth,
   type Cohort,
+  type FeatureUsage,
   type Habit,
   type StickinessPoint,
   accountHealth,
   cohorts,
   dailyStickiness,
   drift,
+  featureUsage,
   newUsers,
   stickinessAt,
   weeklyStickiness,
@@ -29,6 +31,8 @@ export interface Summary {
   slipping: Habit[];
   accounts: AccountHealth[];
   cohorts: Cohort[];
+  /** Reach and stickiness per feature, widest reach first. Empty when no event names a feature. */
+  features: FeatureUsage[];
   /** "On a typical day last week, 31% of this month's users came back." */
   headline: string;
   /** "Down 4.0 points on the week before." */
@@ -51,6 +55,7 @@ export function summarize(a: Activity, day: number, segment?: string): Summary {
     slipping: d.slipping,
     accounts: accountHealth(a, day),
     cohorts: cohorts(a, day, 8, 6),
+    features: featureUsage(a, day),
     headline: headline(now, segment),
     change: change(now, weekAgo),
   };
