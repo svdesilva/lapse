@@ -9,8 +9,14 @@
 - `users_slipping` alert: regular users (3+ days a week) who came at most half as often last week but have not stopped, with its own thresholds (`slipMinUsers` 5, `slipRatio` 1.5, `slipZ` 4), a benchmark row (0 of 120 false alarms, 19 of 20 caught) and a "Regular users who are slipping" dashboard section.
 - `quietPeriods` in the config (top level or per project): date ranges such as holidays or planned downtime. No alert fires for a week that touches one (`lapse check` says why; the digest still goes out), and those weeks and days are left out of every baseline. Benchmark: a holiday week alerts 0 of 20 products instead of 20 of 20, and a regression the week after is caught 20 of 20 times instead of 0. `detect()` takes the days as `{ quiet }`.
 - Per-write-key rate limit on `POST /v1/track` (token bucket, `ingestPerMinute`, default 600; 0 turns it off). Over the limit, lapse answers 429 with `retry-after`.
-- `lapse snooze <rule> --until <date> [--key <key>] [--reason <text>]` holds one rule (or one account under it) back until a day, at most 90 days out; `lapse snooze` lists the snoozes in force and `lapse unsnooze` lifts one. Held findings are reported by `lapse check`, listed on the dashboard, and never recorded as sent, so they go out as new when the snooze ends. `Store.snooze()`, `unsnooze()`, `snoozes()`, `snoozeFor()` and `RULES` are exported.
+- A website with a live demo in `site/`, deployed by Netlify from `netlify.toml`: the real seed, metrics, detection and alert renderers bundled for the browser (`npm run site:build`), with scenarios, data and threshold controls, Slack/email/text previews and a parity test against the library (`npm run site:test`, run in CI).
+- `seed({ incidentScale })` sets how hard the synthetic incident hits, from 0 (none) to 1 (the default; output unchanged).
 - Microsoft Teams (`channels.teams`, an Adaptive Card through a Workflows webhook) and Discord (`channels.discord`, colour-coded embeds with no mentions, within Discord's embed limits) alert channels.
+- Optional `feature` on events (`lapse.push(["feature", name])` in the browser, `{ feature }` in the client): per-feature reach (share of monthly actives) and stickiness in the summary API (`features`) and a "Which features people use" dashboard section. Stored as one row per user per feature per day; `forget` removes these rows too.
+- `lapse snooze <rule> --until <date> [--key <key>] [--reason <text>]` holds one rule (or one account under it) back until a day, at most 90 days out; `lapse snooze` lists the snoozes in force and `lapse unsnooze` lifts one. Held findings are reported by `lapse check`, listed on the dashboard, and never recorded as sent, so they go out as new when the snooze ends. `Store.snooze()`, `unsnooze()`, `snoozes()`, `snoozeFor()` and `RULES` are exported.
+
+### Changed
+- Site: a bold ultraviolet hue of its own for the page, glass, accent and the field of light, so it stands apart from the other SdS sites. The shared `sds-field.js` now takes its colours from `--field-base` and `--field-rose`.
 
 ## [0.1.0] - 2026-12-09
 
