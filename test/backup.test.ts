@@ -34,6 +34,7 @@ function filled(path = ":memory:"): Store {
   ]);
   store.track("q", [{ userId: "u9", day: 50 }]);
   store.recordAlert("p", finding, 101);
+  store.snooze("p", "users_gone_quiet", "*", 130, "launch week");
   return store;
 }
 
@@ -43,10 +44,10 @@ describe("Store.backup", () => {
     const store = filled(join(d, "live.db"));
     store.track("p", [{ userId: "u1", day: 101 }]); // bump hits, so the copy must carry counters too
     const out = join(d, "snapshot.db");
-    expect(store.backup(out)).toEqual({ userDays: 4, users: 3, featureDays: 2, alerts: 1 });
+    expect(store.backup(out)).toEqual({ userDays: 4, users: 3, featureDays: 2, alerts: 1, snoozes: 1 });
 
     const copy = new Store(out);
-    expect(copy.counts()).toEqual({ userDays: 4, users: 3, featureDays: 2, alerts: 1 });
+    expect(copy.counts()).toEqual({ userDays: 4, users: 3, featureDays: 2, alerts: 1, snoozes: 1 });
     expect(copy.projects()).toEqual(["p", "q"]);
     expect(copy.db.prepare("SELECT hits FROM user_days WHERE user_id = 'u1' AND day = 101").get()).toEqual({ hits: 2 });
     expect(copy.lastAlert("p", "account_drop", "kestrel")).toMatchObject({ title: finding.title, day: 101 });
@@ -71,7 +72,7 @@ describe("Store.restore", () => {
     const target = new Store(join(d, "target.db"));
     target.track("other", [{ userId: "z", day: 1, feature: "invite" }]);
     target.recordAlert("other", { ...finding, key: "x" }, 1);
-    expect(target.restore(snapshot)).toEqual({ userDays: 4, users: 3, featureDays: 2, alerts: 1 });
+    expect(target.restore(snapshot)).toEqual({ userDays: 4, users: 3, featureDays: 2, alerts: 1, snoozes: 1 });
     expect(target.projects()).toEqual(["p", "q"]);
     expect(target.activity("other").users.size).toBe(0);
     expect(target.db.prepare("SELECT id, key FROM alerts").all()).toEqual([{ id: 1, key: "kestrel" }]);
@@ -80,18 +81,20 @@ describe("Store.restore", () => {
       { project: "p", user_id: "u1", feature: "export" },
       { project: "p", user_id: "u2", feature: "export" },
     ]);
+    expect(target.snoozes("p", 120)).toEqual([{ project: "p", rule: "users_gone_quiet", key: "*", until: 130, reason: "launch week" }]);
   });
 
   it("accepts a snapshot from before events could name a feature", () => {
     const d = dir();
     const old = join(d, "old.db");
     const snapshot = filled(old);
-    snapshot.db.exec("DROP TABLE feature_days");
+    snapshot.db.exec("DROP TABLE feature_days; DROP TABLE snoozes");
     snapshot.close();
 
     const target = filled();
-    expect(target.restore(old)).toEqual({ userDays: 4, users: 3, featureDays: 0, alerts: 1 });
+    expect(target.restore(old)).toEqual({ userDays: 4, users: 3, featureDays: 0, alerts: 1, snoozes: 0 });
     expect(target.activity("p").features.size).toBe(0);
+    expect(target.snoozes("p", 120)).toEqual([]);
   });
 
   it("checks the file before changing anything", () => {
@@ -133,16 +136,16 @@ describe("lapse backup and restore", () => {
     const out = join(d, "snap.db");
 
     expect(await main(["backup", out, "-c", config])).toBe(0);
-    expect(logs.at(-1)).toBe(`Wrote ${out}: 4 active days, 3 users, 2 feature days, 1 alerts.`);
+    expect(logs.at(-1)).toBe(`Wrote ${out}: 4 active days, 3 users, 2 feature days, 1 alerts, 1 snoozes.`);
 
-    await expect(main(["restore", out, "-c", config])).rejects.toThrow(/holds 4 active days, 3 users, 2 feature days and 1 alerts; pass --replace/);
+    await expect(main(["restore", out, "-c", config])).rejects.toThrow(/holds 4 active days, 3 users, 2 feature days, 1 alerts and 1 snoozes; pass --replace/);
     expect(await main(["restore", out, "-c", config, "--replace"])).toBe(0);
-    expect(logs.at(-1)).toMatch(/^Restored .*snap\.db into .*live\.db: 4 active days, 3 users, 2 feature days, 1 alerts\.$/);
+    expect(logs.at(-1)).toMatch(/^Restored .*snap\.db into .*live\.db: 4 active days, 3 users, 2 feature days, 1 alerts, 1 snoozes\.$/);
 
     const empty = join(d, "empty.config.json");
     writeFileSync(empty, JSON.stringify({ projects: [{ id: "p", writeKey: "wk_testtest" }], database: join(d, "fresh.db") }));
     expect(await main(["restore", out, "-c", empty])).toBe(0);
-    expect(new Store(join(d, "fresh.db")).counts()).toEqual({ userDays: 4, users: 3, featureDays: 2, alerts: 1 });
+    expect(new Store(join(d, "fresh.db")).counts()).toEqual({ userDays: 4, users: 3, featureDays: 2, alerts: 1, snoozes: 1 });
 
     await expect(main(["backup", "-c", config])).rejects.toThrow(/Give a file to write/);
     await expect(main(["restore", "-c", config])).rejects.toThrow(/Give a backup to restore/);

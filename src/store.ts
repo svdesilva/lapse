@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { Activity } from "./activity.js";
-import type { Finding, Severity } from "./detect.js";
+import type { Finding, Rule, Severity } from "./detect.js";
 
 export interface TrackInput {
   userId: string;
@@ -16,6 +16,15 @@ export interface TrackInput {
   plan?: string | undefined;
   /** The feature the user used, for per-feature reach and stickiness. */
   feature?: string | undefined;
+}
+
+/** A rule held back on purpose, for one key or (`*`) all of them, until a day inclusive. */
+export interface Snooze {
+  project: string;
+  rule: Rule;
+  key: string;
+  until: number;
+  reason?: string | undefined;
 }
 
 export interface SentAlert {
@@ -65,6 +74,15 @@ CREATE TABLE IF NOT EXISTS alerts (
   day      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS alerts_by_rule ON alerts (project, rule, key, day);
+
+CREATE TABLE IF NOT EXISTS snoozes (
+  project TEXT NOT NULL,
+  rule    TEXT NOT NULL,
+  key     TEXT NOT NULL,
+  until   INTEGER NOT NULL,
+  reason  TEXT,
+  PRIMARY KEY (project, rule, key)
+) WITHOUT ROWID;
 `;
 
 export class Store {
@@ -162,6 +180,29 @@ export class Store {
       .run(project, f.rule, f.key, f.severity, f.title, f.detail, day);
   }
 
+  /** Hold a rule back until `until` (a day, inclusive). `key` is one finding's key or `*` for every key. Replaces an earlier snooze of the same rule and key. */
+  snooze(project: string, rule: Rule, key: string, until: number, reason?: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO snoozes (project, rule, key, until, reason) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (project, rule, key) DO UPDATE SET until = excluded.until, reason = excluded.reason`,
+      )
+      .run(project, rule, key, until, reason ?? null);
+  }
+
+  /** Lift a snooze. Returns whether there was one. */
+  unsnooze(project: string, rule: Rule, key: string): boolean {
+    return Number(this.db.prepare("DELETE FROM snoozes WHERE project = ? AND rule = ? AND key = ?").run(project, rule, key).changes) > 0;
+  }
+
+  /** Snoozes still in force on `day`, soonest to end first. */
+  snoozes(project: string, day: number): Snooze[] {
+    const rows = this.db
+      .prepare("SELECT project, rule, key, until, reason FROM snoozes WHERE project = ? AND until >= ? ORDER BY until, rule, key")
+      .all(project, day) as { project: string; rule: Rule; key: string; until: number; reason: string | null }[];
+    return rows.map((r) => ({ project: r.project, rule: r.rule, key: r.key, until: r.until, ...(r.reason ? { reason: r.reason } : {}) }));
+  }
+
   recentAlerts(project: string, limit = 20): SentAlert[] {
     return this.db
       .prepare(
@@ -196,7 +237,8 @@ export class Store {
    * Replace everything in this database with the contents of a backup file, in one
    * transaction, so readers see either the old data or the new. The file is checked
    * first: it must be a SQLite database with lapse's tables. A snapshot taken before
-   * events could name a feature has no `feature_days` table and restores with none.
+   * events could name a feature has no `feature_days` table and restores with none;
+   * the same goes for `snoozes`.
    */
   restore(path: string): RowCounts {
     const tables = checkBackup(path);
@@ -205,13 +247,16 @@ export class Store {
       this.db.exec("BEGIN");
       try {
         this.db.exec(`
-          DELETE FROM user_days; DELETE FROM users; DELETE FROM feature_days; DELETE FROM alerts;
+          DELETE FROM user_days; DELETE FROM users; DELETE FROM feature_days; DELETE FROM alerts; DELETE FROM snoozes;
           INSERT INTO user_days (project, user_id, day, hits) SELECT project, user_id, day, hits FROM src.user_days;
           INSERT INTO users (project, user_id, first_day, account_id, plan) SELECT project, user_id, first_day, account_id, plan FROM src.users;
           INSERT INTO alerts (id, project, rule, key, severity, title, detail, day) SELECT id, project, rule, key, severity, title, detail, day FROM src.alerts;
         `);
         if (tables.includes("feature_days")) {
           this.db.exec("INSERT INTO feature_days (project, user_id, feature, day) SELECT project, user_id, feature, day FROM src.feature_days");
+        }
+        if (tables.includes("snoozes")) {
+          this.db.exec("INSERT INTO snoozes (project, rule, key, until, reason) SELECT project, rule, key, until, reason FROM src.snoozes");
         }
         this.db.exec("COMMIT");
       } catch (err) {
@@ -235,15 +280,17 @@ export interface RowCounts {
   /** Rows in `feature_days`; 0 when no event has named a feature. */
   featureDays: number;
   alerts: number;
+  /** Snoozes stored, in force or expired; 0 when none was ever set. */
+  snoozes: number;
 }
 
-/** Every lapse database has these; `feature_days` arrived later and may be missing from an old snapshot. */
+/** Every lapse database has these; `feature_days` and `snoozes` arrived later and may be missing from an old snapshot. */
 const TABLES = ["user_days", "users", "alerts"];
 
 function countRows(db: DatabaseSync): RowCounts {
   const names = tableNames(db);
   const n = (table: string) => (names.includes(table) ? Number((db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n) : 0);
-  return { userDays: n("user_days"), users: n("users"), featureDays: n("feature_days"), alerts: n("alerts") };
+  return { userDays: n("user_days"), users: n("users"), featureDays: n("feature_days"), alerts: n("alerts"), snoozes: n("snoozes") };
 }
 
 function tableNames(db: DatabaseSync): string[] {
