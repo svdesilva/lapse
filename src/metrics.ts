@@ -8,6 +8,7 @@
  *   window holds exactly four of each weekday.
  * - Stickiness: average DAU over the last 7 days divided by MAU. "On a typical day,
  *   what share of this month's users came back?"
+ * - WAU/MAU: the weekly version of the same question, for products used weekly.
  */
 
 import type { Activity } from "./activity.js";
@@ -21,6 +22,8 @@ export interface StickinessPoint {
   mau: number;
   /** avgDau / mau, between 0 and 1. */
   stickiness: number;
+  /** wau / mau, between 0 and 1: the share of this month's users who came in the last week. */
+  wauMau: number;
 }
 
 /** Stickiness and its parts for the windows ending on `day`. */
@@ -30,7 +33,7 @@ export function stickinessAt(a: Activity, day: number): StickinessPoint {
   const avgDau = dauSum / 7;
   const wau = a.activeBetween(day - 6, day).size;
   const mau = a.activeBetween(day - 27, day).size;
-  return { day, avgDau, wau, mau, stickiness: mau === 0 ? 0 : avgDau / mau };
+  return { day, avgDau, wau, mau, stickiness: mau === 0 ? 0 : avgDau / mau, wauMau: mau === 0 ? 0 : wau / mau };
 }
 
 /** One point per week, oldest first, the last one ending on `endDay`. */
