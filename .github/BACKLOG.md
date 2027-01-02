@@ -22,6 +22,7 @@ One pull request per item, in order. Each one ships with tests, docs and a CHANG
 Shipped beyond the numbered items, same rules: tests, docs, a CHANGELOG entry and zero runtime dependencies.
 
 - [x] export/csv: `lapse export` and `GET /v1/projects/:id/export.csv` (admin) with one row per day of `dau`, `avg_dau_7d`, `wau`, `mau`, `stickiness` and `new_users`, narrowable by plan.
+- [x] cli/ping: `lapse ping [--channel x]` sends a labelled sample alert to every configured channel and reports which ones worked, without recording anything.
 Shipped beyond the numbered items, same rules: tests, docs, a CHANGELOG entry and zero runtime dependencies each.
 
 - [x] alerts/evidence: every finding carries the observed value, baseline and window, z-score and the thresholds it cleared by config name; rendered under the detail on each channel and as JSON on the webhook.
